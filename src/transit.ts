@@ -207,7 +207,8 @@ export async function nearestTransit(opts: {
       .map((t: any) => ({
         code: t.code,
         name: t.name,
-        distance_km: dist(p.lat, p.lon, t),
+        // LiveTrain memakai `lng` (konvensi SEPOOR), bukan `lon`.
+        distance_km: dist(p.lat, p.lon, { lat: t.lat, lon: t.lng }),
       }))
       .filter((t: any) => t.distance_km <= radius)
       .sort((a: any, b: any) => a.distance_km - b.distance_km)

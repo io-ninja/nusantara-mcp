@@ -43,7 +43,7 @@ import {
   searchFoodPrices,
   searchMinerals,
 } from "./commodity.js";
-import { getLiveTrain, getLiveTrains } from "./livetrains.js";
+import { ensureLiveFeed, getLiveTrain, getLiveTrains } from "./livetrains.js";
 import { nearestTransit } from "./transit.js";
 
 const PORT = process.env.PORT ? Number(process.env.PORT) : 8096;
@@ -530,4 +530,7 @@ const httpServer = createServer(async (req, res) => {
 httpServer.listen(PORT, HOST, () => {
   console.log(`nusantara-mcp: http://${HOST}:${PORT}/mcp`);
   console.log(`health: http://${HOST}:${PORT}/health`);
+  // Panaskan cache GPS kereta sejak awal, supaya query pertama setelah
+  // restart tidak mendapati cache kosong (koneksi WS malas di tool).
+  ensureLiveFeed();
 });
