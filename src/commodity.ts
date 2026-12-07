@@ -233,6 +233,133 @@ export function searchDatasets(opts: {
   return out;
 }
 
+// ---------- titik terdekat (berdasarkan jarak, bukan nama) ----------
+
+export function searchMineralsNear(opts: {
+  lat: number;
+  lon: number;
+  radius_km: number;
+  limit?: number;
+}) {
+  const limit = Math.max(1, Math.min(opts.limit ?? 20, 50));
+  const out = [];
+  for (const m of points().mineral as any[]) {
+    const [lat, lon, type, location, category] = m;
+    const d = haversineKm(opts.lat, opts.lon, lat, lon);
+    if (d > opts.radius_km) continue;
+    out.push({ type, location, category, lat, lon, distance_km: Math.round(d * 10) / 10 });
+  }
+  out.sort((a, b) => a.distance_km - b.distance_km);
+  return out.slice(0, limit);
+}
+
+export function searchFishingPortsNear(opts: {
+  lat: number;
+  lon: number;
+  radius_km: number;
+  limit?: number;
+}) {
+  const limit = Math.max(1, Math.min(opts.limit ?? 20, 50));
+  const out = [];
+  for (const p of points().pelabuhan as any[]) {
+    const [lat, lon, name, type, status, operator] = p;
+    const d = haversineKm(opts.lat, opts.lon, lat, lon);
+    if (d > opts.radius_km) continue;
+    out.push({ name, type, status, operator, lat, lon, distance_km: Math.round(d * 10) / 10 });
+  }
+  out.sort((a, b) => a.distance_km - b.distance_km);
+  return out.slice(0, limit);
+}
+
+// ---------- ringkasan komoditas satu tempat ----------
+
+export async function commoditySummary(opts: {
+  place: string;
+  radius_km?: number;
+}) {
+  const { resolvePlace } = await import("./motis.js");
+  const radius = Math.max(1, Math.min(opts.radius_km ?? 25, 100));
+  const p = await resolvePlace(opts.place);
+  const dLat = radius / 111;
+  const dLon = radius / (111 * Math.cos((p.lat * Math.PI) / 180));
+  const bbox = `${(p.lat - dLat).toFixed(4)},${(p.lon - dLon).toFixed(4)},${(p.lat + dLat).toFixed(4)},${(p.lon + dLon).toFixed(4)}`;
+
+  // Poligon: semua layer paralel; satu layer gagal tidak menggagalkan yang lain.
+  const polyResults = await Promise.allSettled(
+    layers().map((l: any) => queryPolygons({ layer: l.key, bbox, limit: 3 })),
+  );
+  const polygons = polyResults.map((r, i) => {
+    const l = layers()[i];
+    if (r.status === "fulfilled") {
+      return {
+        layer: l.key,
+        label: l.label,
+        count_in_area: r.value.total_in_bbox,
+        sample: r.value.features,
+        source: l.source,
+      };
+    }
+    return {
+      layer: l.key,
+      label: l.label,
+      count_in_area: null,
+      sample: [],
+      source: l.source,
+      error: "tidak bisa diambil saat ini",
+    };
+  });
+
+  const markets = searchFoodPrices({
+    lat: p.lat,
+    lon: p.lon,
+    radius_km: radius,
+    limit: 10,
+  });
+  const mineralsNear = searchMineralsNear({
+    lat: p.lat,
+    lon: p.lon,
+    radius_km: radius,
+    limit: 50,
+  });
+  const mineralsByType: Record<string, { count: number; locations: string[] }> = {};
+  for (const m of mineralsNear) {
+    const g = (mineralsByType[m.type] ??= { count: 0, locations: [] });
+    g.count++;
+    if (g.locations.length < 3 && !g.locations.includes(m.location)) {
+      g.locations.push(m.location);
+    }
+  }
+  const ports = searchFishingPortsNear({
+    lat: p.lat,
+    lon: p.lon,
+    radius_km: radius,
+    limit: 10,
+  });
+
+  const notes: string[] = [];
+  if (markets.length === 0) {
+    notes.push("Tidak ada pasar WFP dalam radius ini (bukan berarti tidak ada pasar sama sekali — dataset WFP hanya mencakup 223 pasar).");
+  }
+  if (mineralsNear.length === 0) {
+    notes.push("Tidak ada titik mineral logam dalam radius ini.");
+  }
+  if (ports.length === 0) {
+    notes.push("Tidak ada pelabuhan perikanan (dataset BIG) dalam radius ini.");
+  }
+  notes.push("Harga pasar (bila ada) selalu disertai tanggalnya; data terakhir 2026-11-15.");
+
+  return {
+    place: { name: p.name, lat: p.lat, lon: p.lon, type: p.type, source: p.source },
+    radius_km: radius,
+    bbox,
+    polygons,
+    markets,
+    minerals_by_type: mineralsByType,
+    fishing_ports: ports,
+    notes,
+  };
+}
+
 // ---------- poligon ArcGIS live ----------
 
 async function arcgisQuery(

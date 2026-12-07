@@ -35,6 +35,7 @@ import {
 } from "./nusantara.js";
 import { geocodeCandidates, planTrip } from "./motis.js";
 import {
+  commoditySummary,
   listPolyLayers,
   queryPolygons,
   searchDatasets,
@@ -63,7 +64,7 @@ function text(obj: unknown) {
 function createMcpServer() {
   const server = new McpServer({
     name: "nusantara-mcp",
-    version: "1.2.0",
+    version: "1.3.0",
   });
 
   server.registerTool(
@@ -408,6 +409,21 @@ function createMcpServer() {
   );
 
   server.registerTool(
+    "commodity_summary",
+    {
+      description:
+        "Ringkasan komoditas di satu tempat, sekali panggil: geocode nama tempat, lalu kumpulkan semua sumber dalam radius — poligon live ArcGIS (sawit, PITTI, IUP tambang, budidaya, sawah) + pasar & harga terdekat + mineral + pelabuhan perikanan. Titik disaring berdasarkan JARAK (bukan nama), jadi 'Semarang' di Halmahera tidak ikut saat menanyakan Semarang, Jawa Tengah.",
+      inputSchema: z.object({
+        place: z.string().describe("Nama tempat, mis. 'Indramayu', 'Semarang'."),
+        radius_km: z.number().min(1).max(100).optional().describe("Radius pencarian (default 25 km)."),
+      }),
+    },
+    async ({ place, radius_km }) => {
+      return text(await commoditySummary({ place, radius_km: radius_km ?? 25 }));
+    },
+  );
+
+  server.registerTool(
     "nusantara_status",
     {
       description:
@@ -461,6 +477,7 @@ const httpServer = createServer(async (req, res) => {
           "search_fishing_ports",
           "search_commodity_datasets",
           "commodity_polygons",
+          "commodity_summary",
           "get_live_trains",
           "get_live_train",
           "nusantara_status",

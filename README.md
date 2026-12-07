@@ -24,6 +24,7 @@ Server ini mengekspos backend NUSANTARA sebagai MCP tools lewat **Streamable HTT
 | `search_fishing_ports` | Pelabuhan perikanan (538, BIG). Cari per nama/jenis/status. |
 | `search_commodity_datasets` | Katalog 79 dataset komoditas berkoordinat + link sumber. |
 | `commodity_polygons` | Poligon komoditas live dari ArcGIS (sawit, PITTI, IUP tambang, budidaya, sawah) per area. |
+| `commodity_summary` | Ringkasan komoditas satu tempat: semua layer + titik dalam radius (disaring jarak, bukan nama). |
 | `get_live_trains` | Posisi GPS live kereta yang sedang melaporkan lokasi (168Railway). |
 | `get_live_train` | Posisi GPS live satu kereta berdasarkan kode. |
 | `nusantara_status` | Status backend + jumlah data + URL aplikasi. |
