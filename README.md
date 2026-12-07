@@ -4,7 +4,7 @@ MCP server untuk **NUSANTARA** — peta live Indonesia (kereta, kapal, pesawat, 
 
 Server ini mengekspos backend NUSANTARA sebagai MCP tools lewat **Streamable HTTP** (stateless), supaya asisten/AI lain bisa bertanya soal posisi kapal, pesawat, pelabuhan, bandara, dan jadwal kereta Indonesia — tanpa membuka halamannya.
 
-**Live:** https://mcp.i-o.my.id/mcp
+**Live:** https://nmcp.i-o.my.id/mcp
 **Repo aplikasi:** https://github.com/io-ninja/nusantara
 
 ## Tools
@@ -68,7 +68,7 @@ docker run --rm --network host \
 Streamable HTTP, endpoint:
 
 ```
-https://mcp.i-o.my.id/mcp
+https://nmcp.i-o.my.id/mcp
 ```
 
 Contoh (Claude Desktop / MCP Inspector / klien apa pun yang mendukung Streamable HTTP):
@@ -77,7 +77,7 @@ Contoh (Claude Desktop / MCP Inspector / klien apa pun yang mendukung Streamable
 {
   "mcpServers": {
     "nusantara": {
-      "url": "https://mcp.i-o.my.id/mcp"
+      "url": "https://nmcp.i-o.my.id/mcp"
     }
   }
 }
@@ -86,7 +86,7 @@ Contoh (Claude Desktop / MCP Inspector / klien apa pun yang mendukung Streamable
 Tes cepat dengan curl (stateless, balasan JSON langsung):
 
 ```bash
-curl -s https://mcp.i-o.my.id/mcp \
+curl -s https://nmcp.i-o.my.id/mcp \
   -H 'Content-Type: application/json' \
   -H 'Accept: application/json, text/event-stream' \
   -d '{"jsonrpc":"2.0","id":1,"method":"tools/list","params":{}}'
@@ -100,7 +100,7 @@ npm install && npm run build
 systemctl --user restart nusantara-mcp
 ```
 
-Cloudflare Tunnel "uy": `mcp.i-o.my.id → http://localhost:8096` (lihat `cf_add_mcp.js`, file lokal — tidak masuk repo karena berisi ID zone/tunnel).
+Cloudflare Tunnel "uy": `nmcp.i-o.my.id → http://localhost:8096` (lihat `cf_add_mcp.js`, file lokal — tidak masuk repo karena berisi ID zone/tunnel).
 
 ## Batasan
 

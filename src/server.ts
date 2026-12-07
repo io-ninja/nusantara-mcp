@@ -39,7 +39,7 @@ const PORT = process.env.PORT ? Number(process.env.PORT) : 8096;
 // only ingress). In Docker (bridge network) set MCP_HOST=0.0.0.0, otherwise
 // published ports cannot reach the server.
 const HOST = process.env.MCP_HOST ?? "127.0.0.1";
-const PUBLIC_URL = "https://mcp.i-o.my.id/mcp";
+const PUBLIC_URL = "https://nmcp.i-o.my.id/mcp";
 
 const BBOX_DESC =
   'Kotak area "S,W,N,E" (lintang min, bujur min, lintang max, bujur max). Seluruh Indonesia: "-11,95,6,141".';
@@ -241,7 +241,7 @@ function createMcpServer() {
 }
 
 const validateHost = hostHeaderValidation([
-  "mcp.i-o.my.id",
+  "nmcp.i-o.my.id",
   "localhost",
   "localhost:8096",
   "127.0.0.1",
