@@ -19,6 +19,13 @@ Server ini mengekspos backend NUSANTARA sebagai MCP tools lewat **Streamable HTT
 | `get_train` | Detail satu kereta berdasarkan kode (mis. `"KA 10"`). |
 | `plan_trip` | Rencanakan perjalanan antar-moda (jalan, bus, kereta, pesawat) lewat MOTIS: dari nama tempat/koordinat ke nama tempat/koordinat, kembalikan daftar perjalanan + yang tercepat dan yang transitnya paling sedikit. |
 | `geocode_place` | Cari tempat berdasarkan nama (stasiun, halte, alamat, landmark). |
+| `search_food_prices` | Harga pangan di 223 pasar (WFP; data terakhir 2026-11-15). Cari per pasar/provinsi, per komoditas, atau pasar terdekat. |
+| `search_minerals` | Titik mineral logam (2.509, BIG). Cari per jenis mineral/lokasi. |
+| `search_fishing_ports` | Pelabuhan perikanan (538, BIG). Cari per nama/jenis/status. |
+| `search_commodity_datasets` | Katalog 79 dataset komoditas berkoordinat + link sumber. |
+| `commodity_polygons` | Poligon komoditas live dari ArcGIS (sawit, PITTI, IUP tambang, budidaya, sawah) per area. |
+| `get_live_trains` | Posisi GPS live kereta yang sedang melaporkan lokasi (168Railway). |
+| `get_live_train` | Posisi GPS live satu kereta berdasarkan kode. |
 | `nusantara_status` | Status backend + jumlah data + URL aplikasi. |
 
 ## Trip planner (MOTIS)
@@ -41,6 +48,28 @@ Hasil yang sering dicari di-cache di memori.
 jadi `fares` selalu null. Perjalanan diurutkan berdasarkan tercepat dan
 transit tersedikit; harga ditandai belum ada datanya. Kalau GTFS Fares diisi,
 `withFares=true` sudah dikirim dan harga akan muncul otomatis.
+
+## Data komoditas
+
+- **Harga pasar:** 223 pasar WFP via HDX — harga per komoditas (beras,
+  telur, gula, minyak, baput, bamer, cabai, rawit) + tanggal; terakhir
+  2026-11-15. Harga selalu dikembalikan bersama tanggalnya.
+- **Mineral logam (2.509) + pelabuhan perikanan (538):** BIG Satu Peta,
+  dibundel di `data/commodity-points.json`.
+- **Katalog 79 dataset:** hasil riset dataset komoditas (`data/datasets.json`).
+- **Poligon live:** sawit (Kementan IGT_Sawit_2023), PITTI, IUP tambang,
+  perikanan budidaya, lahan baku sawah — query langsung ke ArcGIS REST per
+  bbox (`data/poly-layers.json`); yang dikembalikan jumlah di area + sampel
+  atribut (bukan semua poligon).
+
+## Posisi live kereta (GPS)
+
+`get_live_trains` / `get_live_train` memakai WebSocket publik 168Railway
+(`wss://realtime.168railway.com/ws/trains?v=2`) — sumber yang sama dengan
+SEPOOR. Server menjaga satu koneksi tetap hidup (ping 30 detik, sambung ulang
+otomatis) dan meng-cache posisi rata-rata per kereta; entri lebih tua dari 10
+menit tidak ditampilkan. Privasi: field `usernames` di feed tidak pernah
+dibaca/disimpan.
 
 ## Cara kerja
 

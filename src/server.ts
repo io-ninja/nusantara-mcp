@@ -34,6 +34,15 @@ import {
   searchTrains,
 } from "./nusantara.js";
 import { geocodeCandidates, planTrip } from "./motis.js";
+import {
+  listPolyLayers,
+  queryPolygons,
+  searchDatasets,
+  searchFishingPorts,
+  searchFoodPrices,
+  searchMinerals,
+} from "./commodity.js";
+import { getLiveTrain, getLiveTrains } from "./livetrains.js";
 
 const PORT = process.env.PORT ? Number(process.env.PORT) : 8096;
 // Bind address. Default 127.0.0.1 (loopback only — Cloudflare Tunnel is the
@@ -54,7 +63,7 @@ function text(obj: unknown) {
 function createMcpServer() {
   const server = new McpServer({
     name: "nusantara-mcp",
-    version: "1.1.0",
+    version: "1.2.0",
   });
 
   server.registerTool(
@@ -279,6 +288,126 @@ function createMcpServer() {
   );
 
   server.registerTool(
+    "search_food_prices",
+    {
+      description:
+        "Harga pangan di 223 pasar Indonesia (WFP via HDX; data terakhir 2026-11-15 — harga selalu dikembalikan bersama tanggalnya). Cari berdasarkan nama pasar/provinsi/kabupaten, komoditas (beras, telur, gula, minyak, baput/bawang putih, bamer/bawang merah, cabai, rawit), atau pasar terdekat dari koordinat.",
+      inputSchema: z.object({
+        query: z.string().optional().describe("Nama pasar/provinsi/kabupaten (sebagian)."),
+        commodity: z.string().optional().describe("Komoditas: beras, telur, gula, minyak, baput, bamer, cabai, rawit (alias 'bawang putih'/'bawang merah' diterima)."),
+        lat: z.number().optional().describe("Lintang titik acuan (untuk pasar terdekat)."),
+        lon: z.number().optional().describe("Bujur titik acuan."),
+        radius_km: z.number().optional().describe("Batas jarak dari titik acuan (km)."),
+        limit: z.number().int().min(1).max(50).optional().describe("Default 20."),
+      }),
+    },
+    async ({ query, commodity, lat, lon, radius_km, limit }) => {
+      return text({
+        total: searchFoodPrices({ query, commodity, lat, lon, radius_km, limit: limit ?? 20 }).length,
+        markets: searchFoodPrices({ query, commodity, lat, lon, radius_km, limit: limit ?? 20 }),
+        note: "Harga dalam Rupiah per satuan WFP; tanggal harga tertera per komoditas (data terakhir 2026-11-15).",
+      });
+    },
+  );
+
+  server.registerTool(
+    "search_minerals",
+    {
+      description:
+        "Titik mineral logam di Indonesia (2.509 titik, BIG Satu Peta). Cari berdasarkan nama mineral (mis. 'Emas Primer', 'Nikel', 'Timah') atau lokasi.",
+      inputSchema: z.object({
+        query: z.string().optional().describe("Nama mineral/lokasi (sebagian)."),
+        type: z.string().optional().describe("Jenis mineral persis, mis. 'Nikel'."),
+        limit: z.number().int().min(1).max(50).optional().describe("Default 20."),
+      }),
+    },
+    async ({ query, type, limit }) => {
+      const hits = searchMinerals({ query, type, limit: limit ?? 20 });
+      return text({ total: hits.length, minerals: hits });
+    },
+  );
+
+  server.registerTool(
+    "search_fishing_ports",
+    {
+      description:
+        "Pelabuhan perikanan di Indonesia (538 titik, BIG Satu Peta). Cari berdasarkan nama/jenis/operator, atau saring berdasarkan status (Operasional, Tidak Beroperasional, Tahap Perencanaan).",
+      inputSchema: z.object({
+        query: z.string().optional().describe("Nama/jenis/operator (sebagian)."),
+        status: z.string().optional().describe("Status: Operasional / Tidak Beroperasional / Tahap Perencanaan."),
+        limit: z.number().int().min(1).max(50).optional().describe("Default 20."),
+      }),
+    },
+    async ({ query, status, limit }) => {
+      const hits = searchFishingPorts({ query, status, limit: limit ?? 20 });
+      return text({ total: hits.length, ports: hits });
+    },
+  );
+
+  server.registerTool(
+    "search_commodity_datasets",
+    {
+      description:
+        "Katalog 79 dataset komoditas Indonesia berkoordinat (riset dataset: BIG, Kementan, dll). Cari berdasarkan nama/komoditas/kategori/sumber, lengkap dengan link dataset + unduhan dan keterangan ada-tidaknya koordinat.",
+      inputSchema: z.object({
+        query: z.string().optional().describe("Kata kunci (nama/komoditas/sumber/cakupan)."),
+        commodity: z.string().optional().describe("Komoditas, mis. 'sawit', 'padi'."),
+        hasCoordinates: z.boolean().optional().describe("True = hanya yang ada koordinatnya."),
+        limit: z.number().int().min(1).max(50).optional().describe("Default 20."),
+      }),
+    },
+    async ({ query, commodity, hasCoordinates, limit }) => {
+      const hits = searchDatasets({ query, commodity, hasCoordinates, limit: limit ?? 20 });
+      return text({ total: hits.length, datasets: hits });
+    },
+  );
+
+  server.registerTool(
+    "commodity_polygons",
+    {
+      description:
+        "Poligon komoditas di suatu area, diambil LIVE dari ArcGIS REST (BIG Satu Peta + Kementan Geoportal). Layer: sawit, pitti (perencanaan ruang perkebunan), iup (izin tambang), budidaya (perikanan budidaya), sawah (lahan baku sawah). Kembalikan jumlah fitur di area + sampel atribut (maks 20).",
+      inputSchema: z.object({
+        layer: z.string().describe("Layer: sawit | pitti | iup | budidaya | sawah."),
+        bbox: z.string().describe('Kotak area "S,W,N,E". Kecilkan area untuk hasil cepat (mis. "-2,101,1,104").'),
+        limit: z.number().int().min(1).max(20).optional().describe("Jumlah sampel fitur (default 10)."),
+      }),
+    },
+    async ({ layer, bbox, limit }) => {
+      return text(await queryPolygons({ layer, bbox, limit: limit ?? 10 }));
+    },
+  );
+
+  server.registerTool(
+    "get_live_trains",
+    {
+      description:
+        "Posisi GPS LIVE kereta yang sedang melaporkan lokasi (WebSocket 168Railway, sama seperti SEPOOR). Kembalikan kereta yang posisinya masih segar (<10 menit) + nama/relasi dari jadwal GAPEKA bila cocok. Bisa disaring dengan nama/kode kereta.",
+      inputSchema: z.object({
+        query: z.string().optional().describe("Nama/kode kereta (sebagian), mis. 'Argo', 'KA 10'."),
+        limit: z.number().int().min(1).max(50).optional().describe("Default 20."),
+      }),
+    },
+    async ({ query, limit }) => {
+      return text(getLiveTrains({ query, limit: limit ?? 20 }));
+    },
+  );
+
+  server.registerTool(
+    "get_live_train",
+    {
+      description:
+        "Posisi GPS live satu kereta berdasarkan kodenya (mis. 'KA 10'). Kalau kereta tidak sedang melaporkan GPS, kembalikan found:false — cek jadwalnya di get_train.",
+      inputSchema: z.object({
+        code: z.string().describe('Kode kereta, mis. "KA 10".'),
+      }),
+    },
+    async ({ code }) => {
+      return text(getLiveTrain(code));
+    },
+  );
+
+  server.registerTool(
     "nusantara_status",
     {
       description:
@@ -327,6 +456,13 @@ const httpServer = createServer(async (req, res) => {
           "get_train",
           "plan_trip",
           "geocode_place",
+          "search_food_prices",
+          "search_minerals",
+          "search_fishing_ports",
+          "search_commodity_datasets",
+          "commodity_polygons",
+          "get_live_trains",
+          "get_live_train",
           "nusantara_status",
         ],
       }),
