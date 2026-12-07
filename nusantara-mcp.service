@@ -1,0 +1,13 @@
+[Unit]
+Description=NUSANTARA MCP server (Streamable HTTP)
+After=network.target nusantara-proxy.service
+
+[Service]
+ExecStart=/home/ubuntu/.local/bin/node /home/ubuntu/apps/nusantara-mcp/dist/server.js
+Restart=always
+RestartSec=3
+Environment=PORT=8096
+Environment=NUSANTARA_API_BASE=http://127.0.0.1:8094
+
+[Install]
+WantedBy=default.target

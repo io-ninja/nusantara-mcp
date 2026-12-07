@@ -1,0 +1,295 @@
+/**
+ * NUSANTARA MCP server — Streamable HTTP (stateless).
+ *
+ * Mengekspos backend NUSANTARA (https://nusantara.i-o.my.id) sebagai MCP tools:
+ * kapal, pesawat, pelabuhan, bandara (via proxy :8094) + pencarian kereta
+ * (indeks lokal data/trains-index.json).
+ *
+ * Jalankan:
+ *   npm install && npm run build && npm start
+ *   → http://127.0.0.1:8096/mcp  (endpoint MCP; GET /health untuk cek hidup)
+ *
+ * Env:
+ *   PORT (default 8096), NUSANTARA_API_BASE (default http://127.0.0.1:8094)
+ *
+ * Dibangun dengan TypeScript SDK v2 (@modelcontextprotocol/server +
+ * @modelcontextprotocol/node), mengikuti contoh resmi Streamable HTTP stateless.
+ */
+import { createServer } from "node:http";
+import { McpServer } from "@modelcontextprotocol/server";
+import {
+  hostHeaderValidation,
+  NodeStreamableHTTPServerTransport,
+} from "@modelcontextprotocol/node";
+import * as z from "zod/v4";
+import {
+  getAirports,
+  getHealth,
+  getPlanes,
+  getPorts,
+  getShips,
+  getTrain,
+  loadTrains,
+  parseBbox,
+  searchTrains,
+} from "./nusantara.js";
+
+const PORT = process.env.PORT ? Number(process.env.PORT) : 8096;
+const PUBLIC_URL = "https://mcp.i-o.my.id/mcp";
+
+const BBOX_DESC =
+  'Kotak area "S,W,N,E" (lintang min, bujur min, lintang max, bujur max). Seluruh Indonesia: "-11,95,6,141".';
+
+function text(obj: unknown) {
+  return {
+    content: [{ type: "text" as const, text: JSON.stringify(obj, null, 2) }],
+  };
+}
+
+function createMcpServer() {
+  const server = new McpServer({
+    name: "nusantara-mcp",
+    version: "1.0.0",
+  });
+
+  server.registerTool(
+    "get_ships",
+    {
+      description:
+        "Kapal di suatu area (AIS gabungan: MarineTraffic + Open Waters + PELNI). Kembalikan maks 50 kapal + total.",
+      inputSchema: z.object({
+        bbox: z.string().describe(BBOX_DESC),
+        zoom: z
+          .number()
+          .int()
+          .min(3)
+          .max(12)
+          .optional()
+          .describe("Zoom peta (default 6)."),
+      }),
+    },
+    async ({ bbox, zoom }) => {
+      const d = await getShips(parseBbox(bbox), zoom ?? 6);
+      return text({
+        total: d.total,
+        truncated: d.truncated,
+        sources: d.sources,
+        ships: (d.ships ?? []).slice(0, 50).map((s: any) => ({
+          id: s.id,
+          name: s.name,
+          lat: s.lat,
+          lon: s.lon,
+          sog_kn: s.sog,
+          cog: s.cog,
+          type: s.type,
+          typeLabel: s.typeLabel,
+          flag: s.flag,
+          destination: s.dest,
+          mmsi: s.mmsi,
+          sources: s.sources,
+        })),
+      });
+    },
+  );
+
+  server.registerTool(
+    "get_planes",
+    {
+      description:
+        "Pesawat di suatu area (ADS-B gabungan: Flightradar24 + OpenSky + adsb.fi + adsb.lol). Kembalikan maks 50 pesawat + total.",
+      inputSchema: z.object({
+        bbox: z.string().describe(BBOX_DESC),
+      }),
+    },
+    async ({ bbox }) => {
+      const d = await getPlanes(parseBbox(bbox));
+      return text({
+        total: d.total,
+        sources: d.sources,
+        planes: (d.planes ?? []).slice(0, 50).map((p: any) => ({
+          hex: p.hex,
+          callsign: p.callsign,
+          flight: p.flight,
+          reg: p.reg,
+          type: p.type,
+          lat: p.lat,
+          lon: p.lon,
+          alt_ft: p.alt_ft,
+          gs_kt: p.gs_kt,
+          track: p.track,
+          origin: p.origin,
+          destination: p.dest,
+          on_ground: p.on_ground,
+          sources: p.sources,
+        })),
+      });
+    },
+  );
+
+  server.registerTool(
+    "get_ports",
+    {
+      description:
+        "Daftar 676 pelabuhan BMKG di Indonesia (nama + koordinat). Bisa disaring dengan nama.",
+      inputSchema: z.object({
+        query: z
+          .string()
+          .optional()
+          .describe("Saring berdasarkan nama pelabuhan (sebagian, tidak peka huruf)."),
+      }),
+    },
+    async ({ query }) => {
+      const d = await getPorts();
+      let ports = d.ports ?? [];
+      if (query) {
+        const q = query.toLowerCase();
+        ports = ports.filter((p: any) => p.name.toLowerCase().includes(q));
+      }
+      return text({ total: ports.length, ports });
+    },
+  );
+
+  server.registerTool(
+    "get_airports",
+    {
+      description:
+        "Daftar 82 bandara Indonesia (OurAirports, large + medium). Bisa disaring dengan nama/kota/kode IATA.",
+      inputSchema: z.object({
+        query: z
+          .string()
+          .optional()
+          .describe("Saring berdasarkan nama/kota/kode IATA (sebagian, tidak peka huruf)."),
+      }),
+    },
+    async ({ query }) => {
+      const d = await getAirports();
+      let airports = d.airports ?? [];
+      if (query) {
+        const q = query.toLowerCase();
+        airports = airports.filter((a: any) =>
+          [a.name, a.city, a.iata, a.icao].join(" ").toLowerCase().includes(q),
+        );
+      }
+      return text({ total: airports.length, airports });
+    },
+  );
+
+  server.registerTool(
+    "search_trains",
+    {
+      description:
+        "Cari kereta dari 3.700 jadwal GAPEKA (berdasarkan nama/kode/relasi/stasiun). Kembalikan maks 20 (atau sesuai limit).",
+      inputSchema: z.object({
+        query: z
+          .string()
+          .describe('Kata kunci, mis. "Argo", "KA 10", "Gambir", "BD". Kosongkan untuk semua (pakai limit).'),
+        type: z
+          .string()
+          .optional()
+          .describe("Jenis kereta: intercity, krl, local, freight, whoosh, dll."),
+        limit: z.number().int().min(1).max(50).optional().describe("Default 20."),
+      }),
+    },
+    async ({ query, type, limit }) => {
+      const hits = searchTrains(query ?? "", type, limit ?? 20);
+      return text({ total: hits.length, trains: hits });
+    },
+  );
+
+  server.registerTool(
+    "get_train",
+    {
+      description:
+        "Detail satu kereta berdasarkan kodenya (mis. \"KA 10\", \"BK1\"): nama, relasi, stasiun awal/akhir, jam berangkat/tiba, jumlah pemberhentian.",
+      inputSchema: z.object({
+        code: z.string().describe('Kode kereta, mis. "KA 10".'),
+      }),
+    },
+    async ({ code }) => {
+      const t = getTrain(code);
+      if (!t) return text({ found: false, code });
+      return text({ found: true, train: t });
+    },
+  );
+
+  server.registerTool(
+    "nusantara_status",
+    {
+      description:
+        "Status backend NUSANTARA: apakah proxy kapal/pesawat hidup, jumlah pelabuhan/bandara/kereta yang tersedia, dan URL aplikasi.",
+      inputSchema: z.object({}),
+    },
+    async () => {
+      const health = await getHealth().catch((e: any) => ({ ok: false, error: String(e) }));
+      return text({
+        backend_ok: (health as any).ok === true,
+        backend: health,
+        ports_total: 676,
+        airports_total: 82,
+        trains_total: loadTrains().length,
+        app: "https://nusantara.i-o.my.id",
+        mcp: PUBLIC_URL,
+      });
+    },
+  );
+
+  return server;
+}
+
+const validateHost = hostHeaderValidation([
+  "mcp.i-o.my.id",
+  "localhost",
+  "localhost:8096",
+  "127.0.0.1",
+  "127.0.0.1:8096",
+]);
+
+const httpServer = createServer(async (req, res) => {
+  if (req.url === "/health" && req.method === "GET") {
+    res.writeHead(200, { "Content-Type": "application/json" });
+    res.end(
+      JSON.stringify({
+        ok: true,
+        mcp: "nusantara-mcp",
+        endpoint: "/mcp",
+        tools: [
+          "get_ships",
+          "get_planes",
+          "get_ports",
+          "get_airports",
+          "search_trains",
+          "get_train",
+          "nusantara_status",
+        ],
+      }),
+    );
+    return;
+  }
+  if (req.url === "/mcp") {
+    // Tolak Host di luar daftar (perlindungan DNS rebinding). Loopback-only:
+    // yang bisa mencapai server ini hanyalah Cloudflare Tunnel + localhost.
+    if (!validateHost(req, res)) return;
+    const server = createMcpServer();
+    const transport = new NodeStreamableHTTPServerTransport({
+      sessionIdGenerator: undefined,
+      enableJsonResponse: true,
+    });
+    try {
+      await server.connect(transport);
+      await transport.handleRequest(req, res);
+    } catch (e) {
+      if (!res.headersSent) {
+        res.writeHead(500, { "Content-Type": "application/json" });
+        res.end(JSON.stringify({ error: String(e) }));
+      }
+    }
+    return;
+  }
+  res.writeHead(404, { "Content-Type": "application/json" });
+  res.end(JSON.stringify({ error: "not found", mcp: "/mcp", health: "/health" }));
+});
+
+httpServer.listen(PORT, "127.0.0.1", () => {
+  console.log(`nusantara-mcp: http://127.0.0.1:${PORT}/mcp`);
+  console.log(`health: http://127.0.0.1:${PORT}/health`);
+});
