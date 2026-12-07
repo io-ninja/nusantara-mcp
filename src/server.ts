@@ -33,6 +33,7 @@ import {
   parseBbox,
   searchTrains,
 } from "./nusantara.js";
+import { geocodeCandidates, planTrip } from "./motis.js";
 
 const PORT = process.env.PORT ? Number(process.env.PORT) : 8096;
 // Bind address. Default 127.0.0.1 (loopback only — Cloudflare Tunnel is the
@@ -53,7 +54,7 @@ function text(obj: unknown) {
 function createMcpServer() {
   const server = new McpServer({
     name: "nusantara-mcp",
-    version: "1.0.0",
+    version: "1.1.0",
   });
 
   server.registerTool(
@@ -217,6 +218,67 @@ function createMcpServer() {
   );
 
   server.registerTool(
+    "plan_trip",
+    {
+      description:
+        "Rencanakan perjalanan antar-moda dari satu tempat ke tempat lain lewat MOTIS (jalan kaki, bus, kereta, pesawat, dan kombinasinya). Terima nama tempat (mis. 'Semarang Poncol', 'Gambir'), koordinat 'lat,lon', atau stop ID. Kembalikan daftar perjalanan + yang tercepat dan yang transitnya paling sedikit. Harga belum tersedia (GTFS belum berisi tarif).",
+      inputSchema: z.object({
+        from: z
+          .string()
+          .describe("Tempat berangkat: nama tempat, 'lat,lon', atau stop ID."),
+        to: z
+          .string()
+          .describe("Tempat tujuan: nama tempat, 'lat,lon', atau stop ID."),
+        time: z
+          .string()
+          .optional()
+          .describe(
+            "Waktu berangkat ISO 8601, mis. '2026-12-08T07:00:00+07:00'. Kosong = sekarang.",
+          ),
+        numItineraries: z
+          .number()
+          .int()
+          .min(1)
+          .max(10)
+          .optional()
+          .describe("Jumlah pilihan perjalanan (default 5)."),
+        maxTransfers: z
+          .number()
+          .int()
+          .min(0)
+          .optional()
+          .describe("Batas transit (0 = langsung, tanpa ganti kendaraan)."),
+      }),
+    },
+    async ({ from, to, time, numItineraries, maxTransfers }) => {
+      const result = await planTrip({
+        from,
+        to,
+        time,
+        numItineraries: numItineraries ?? 5,
+        maxTransfers,
+      });
+      return text(result);
+    },
+  );
+
+  server.registerTool(
+    "geocode_place",
+    {
+      description:
+        "Cari tempat berdasarkan nama (stasiun, halte, alamat, landmark) dan kembalikan kandidat koordinatnya. Urutan sumber: MOTIS (kenal halte + moda) -> Photon -> Nominatim.",
+      inputSchema: z.object({
+        query: z.string().describe("Nama tempat, mis. 'Semarang Poncol'."),
+        limit: z.number().int().min(1).max(10).optional().describe("Default 5."),
+      }),
+    },
+    async ({ query, limit }) => {
+      const candidates = await geocodeCandidates(query, limit ?? 5);
+      return text({ total: candidates.length, candidates });
+    },
+  );
+
+  server.registerTool(
     "nusantara_status",
     {
       description:
@@ -263,6 +325,8 @@ const httpServer = createServer(async (req, res) => {
           "get_airports",
           "search_trains",
           "get_train",
+          "plan_trip",
+          "geocode_place",
           "nusantara_status",
         ],
       }),

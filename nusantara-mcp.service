@@ -8,6 +8,9 @@ Restart=always
 RestartSec=3
 Environment=PORT=8096
 Environment=NUSANTARA_API_BASE=http://127.0.0.1:8094
+# Kredensial MOTIS (untuk trip planner) dibaca dari file ini bila ada.
+# File .env HANYA ada di server (mode 600) — jangan pernah masuk repo.
+EnvironmentFile=-/home/ubuntu/apps/nusantara-mcp/.env
 
 [Install]
 WantedBy=default.target

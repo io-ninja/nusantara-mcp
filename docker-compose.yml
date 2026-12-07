@@ -25,6 +25,11 @@ services:
       PORT: "8096"
       MCP_HOST: "0.0.0.0"
       NUSANTARA_API_BASE: "http://127.0.0.1:8094"
+      # Trip planner (MOTIS) — isi dari .env di samping compose / shell host.
+      # Jangan tulis kredensial langsung di file ini.
+      MOTIS_API_BASE: "${MOTIS_API_BASE:-https://gtmt.nginovasi.id}"
+      MOTIS_USER: "${MOTIS_USER:-}"
+      MOTIS_PASS: "${MOTIS_PASS:-}"
     healthcheck:
       test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8096/health"]
       interval: 30s

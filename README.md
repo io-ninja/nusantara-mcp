@@ -17,7 +17,30 @@ Server ini mengekspos backend NUSANTARA sebagai MCP tools lewat **Streamable HTT
 | `get_airports` | 82 bandara Indonesia (OurAirports, large + medium). Bisa disaring dengan `query`. |
 | `search_trains` | Cari kereta dari 3.700 jadwal GAPEKA (nama/kode/relasi/stasiun). |
 | `get_train` | Detail satu kereta berdasarkan kode (mis. `"KA 10"`). |
+| `plan_trip` | Rencanakan perjalanan antar-moda (jalan, bus, kereta, pesawat) lewat MOTIS: dari nama tempat/koordinat ke nama tempat/koordinat, kembalikan daftar perjalanan + yang tercepat dan yang transitnya paling sedikit. |
+| `geocode_place` | Cari tempat berdasarkan nama (stasiun, halte, alamat, landmark). |
 | `nusantara_status` | Status backend + jumlah data + URL aplikasi. |
+
+## Trip planner (MOTIS)
+
+`plan_trip` memanggil routing engine **MOTIS** (OSM + GTFS) yang berjalan di
+https://gtmt.nginovasi.id — instance yang dikelola sendiri, dengan data GTFS
+yang di-update manual. MOTIS mengembalikan perjalanan antar-moda lengkap
+(jalan kaki, bus, kereta, pesawat + transitnya); nmcp meringkasnya jadi
+durasi, jumlah transit, dan langkah per langkah (nama trayek, operator, jam
+berangkat/tiba WIB) plus penanda **tercepat** dan **transit tersedikit**.
+
+Geocoding (nama tempat → titik) berlapis, supaya nama biasa tetap ketemu:
+1. **MOTIS geocode** — kenal halte/stasiun + moda (hasilnya stop ID yang
+   langsung bisa di-routing).
+2. **Photon** (Komoot) — cadangan, toleran typo, tanpa key.
+3. **Nominatim** — cadangan terakhir (1 request/detik, User-Agent jelas).
+Hasil yang sering dicari di-cache di memori.
+
+**Harga belum tersedia:** GTFS di MOTIS saat ini tidak berisi data tarif,
+jadi `fares` selalu null. Perjalanan diurutkan berdasarkan tercepat dan
+transit tersedikit; harga ditandai belum ada datanya. Kalau GTFS Fares diisi,
+`withFares=true` sudah dikirim dan harga akan muncul otomatis.
 
 ## Cara kerja
 
@@ -41,6 +64,8 @@ npm start
 ```
 
 Env: `PORT` (default 8096), `MCP_HOST` (default `127.0.0.1`; isi `0.0.0.0` kalau jalan di container dengan bridge network), `NUSANTARA_API_BASE` (default `http://127.0.0.1:8094`; di luar VPS isi `https://nusantara.i-o.my.id`).
+
+Trip planner (MOTIS): `MOTIS_API_BASE` (default `https://gtmt.nginovasi.id`), `MOTIS_USER`, `MOTIS_PASS`. Kredensial **hanya** di file `.env` di server (mode 600, dibaca service systemd lewat `EnvironmentFile`, dan di compose lewat `${MOTIS_USER}` dari `.env` host) — jangan pernah tulis di repo, di compose, atau di chat.
 
 Cek hidup: `curl http://127.0.0.1:8096/health`
 
