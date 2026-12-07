@@ -188,6 +188,37 @@ export async function geocodeCandidates(
   return out;
 }
 
+// ---------- halte di sekitar (peta MOTIS) ----------
+
+export interface MapStop {
+  name: string;
+  stopId: string | null;
+  lat: number;
+  lon: number;
+  modes: string[];
+}
+
+/**
+ * Semua halte dalam kotak area (min "lat,lon" sudut bawah-kanan,
+ * max "lat,lon" sudut atas-kiri). Sumber: /api/v6/map/stops.
+ */
+export async function mapStops(min: string, max: string): Promise<MapStop[]> {
+  const url =
+    `${MOTIS_BASE}/api/v6/map/stops?` +
+    new URLSearchParams({ min, max });
+  const d = await getJson(url, motisHeaders());
+  const arr = Array.isArray(d) ? d : (d.stops ?? []);
+  return arr
+    .filter((s: any) => typeof s.lat === "number" && typeof s.lon === "number")
+    .map((s: any) => ({
+      name: s.name,
+      stopId: s.stopId ?? null,
+      lat: s.lat,
+      lon: s.lon,
+      modes: s.modes ?? [],
+    }));
+}
+
 // ---------- routing ----------
 
 export interface TripLeg {

@@ -44,6 +44,7 @@ import {
   searchMinerals,
 } from "./commodity.js";
 import { getLiveTrain, getLiveTrains } from "./livetrains.js";
+import { nearestTransit } from "./transit.js";
 
 const PORT = process.env.PORT ? Number(process.env.PORT) : 8096;
 // Bind address. Default 127.0.0.1 (loopback only — Cloudflare Tunnel is the
@@ -64,7 +65,7 @@ function text(obj: unknown) {
 function createMcpServer() {
   const server = new McpServer({
     name: "nusantara-mcp",
-    version: "1.3.0",
+    version: "1.4.0",
   });
 
   server.registerTool(
@@ -424,6 +425,21 @@ function createMcpServer() {
   );
 
   server.registerTool(
+    "nearest_transit",
+    {
+      description:
+        "Moda & transit terdekat di satu tempat, sekali panggil: stasiun kereta terdekat (995 stasiun), halte MOTIS per moda (bus, kereta, pesawat, ...), pelabuhan & bandara terdekat, plus kendaraan live yang sedang berada di sekitar (kereta GPS, kapal, pesawat).",
+      inputSchema: z.object({
+        place: z.string().describe("Nama tempat, mis. 'Semarang', atau 'lat,lon'."),
+        radius_km: z.number().min(1).max(100).optional().describe("Radius pencarian (default 10 km)."),
+      }),
+    },
+    async ({ place, radius_km }) => {
+      return text(await nearestTransit({ place, radius_km: radius_km ?? 10 }));
+    },
+  );
+
+  server.registerTool(
     "nusantara_status",
     {
       description:
@@ -480,6 +496,7 @@ const httpServer = createServer(async (req, res) => {
           "commodity_summary",
           "get_live_trains",
           "get_live_train",
+          "nearest_transit",
           "nusantara_status",
         ],
       }),

@@ -27,6 +27,7 @@ Server ini mengekspos backend NUSANTARA sebagai MCP tools lewat **Streamable HTT
 | `commodity_summary` | Ringkasan komoditas satu tempat: semua layer + titik dalam radius (disaring jarak, bukan nama). |
 | `get_live_trains` | Posisi GPS live kereta yang sedang melaporkan lokasi (168Railway). |
 | `get_live_train` | Posisi GPS live satu kereta berdasarkan kode. |
+| `nearest_transit` | Moda & transit terdekat di satu tempat: stasiun, halte MOTIS per moda, pelabuhan, bandara + kendaraan live di sekitar. |
 | `nusantara_status` | Status backend + jumlah data + URL aplikasi. |
 
 ## Trip planner (MOTIS)
