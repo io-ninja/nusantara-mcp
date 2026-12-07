@@ -35,6 +35,10 @@ import {
 } from "./nusantara.js";
 
 const PORT = process.env.PORT ? Number(process.env.PORT) : 8096;
+// Bind address. Default 127.0.0.1 (loopback only — Cloudflare Tunnel is the
+// only ingress). In Docker (bridge network) set MCP_HOST=0.0.0.0, otherwise
+// published ports cannot reach the server.
+const HOST = process.env.MCP_HOST ?? "127.0.0.1";
 const PUBLIC_URL = "https://mcp.i-o.my.id/mcp";
 
 const BBOX_DESC =
@@ -289,7 +293,7 @@ const httpServer = createServer(async (req, res) => {
   res.end(JSON.stringify({ error: "not found", mcp: "/mcp", health: "/health" }));
 });
 
-httpServer.listen(PORT, "127.0.0.1", () => {
-  console.log(`nusantara-mcp: http://127.0.0.1:${PORT}/mcp`);
-  console.log(`health: http://127.0.0.1:${PORT}/health`);
+httpServer.listen(PORT, HOST, () => {
+  console.log(`nusantara-mcp: http://${HOST}:${PORT}/mcp`);
+  console.log(`health: http://${HOST}:${PORT}/health`);
 });

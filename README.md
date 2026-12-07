@@ -40,9 +40,28 @@ npm start
 # → http://127.0.0.1:8096/mcp
 ```
 
-Env: `PORT` (default 8096), `NUSANTARA_API_BASE` (default `http://127.0.0.1:8094`; di luar VPS isi `https://nusantara.i-o.my.id`).
+Env: `PORT` (default 8096), `MCP_HOST` (default `127.0.0.1`; isi `0.0.0.0` kalau jalan di container dengan bridge network), `NUSANTARA_API_BASE` (default `http://127.0.0.1:8094`; di luar VPS isi `https://nusantara.i-o.my.id`).
 
 Cek hidup: `curl http://127.0.0.1:8096/health`
+
+## Docker
+
+```bash
+docker compose up -d --build
+docker compose logs -f
+```
+
+Compose memakai `network_mode: host` supaya container bisa mencapai backend NUSANTARA di `http://127.0.0.1:8094` (loopback mesin host). Container adalah **alternatif** dari service systemd `nusantara-mcp` — keduanya memakai port 8096, jadi jangan jalankan bersamaan (lihat catatan di `docker-compose.yml`).
+
+Tanpa compose:
+
+```bash
+docker build -t nusantara-mcp .
+docker run --rm --network host \
+  -e PORT=8096 -e MCP_HOST=0.0.0.0 \
+  -e NUSANTARA_API_BASE=http://127.0.0.1:8094 \
+  nusantara-mcp
+```
 
 ## Sambungkan ke MCP client
 

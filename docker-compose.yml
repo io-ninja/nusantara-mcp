@@ -1,0 +1,33 @@
+# NUSANTARA MCP — docker compose (VPS "uy").
+#
+# Cara pakai:
+#   docker compose up -d --build
+#   docker compose logs -f
+#   curl http://127.0.0.1:8096/health
+#
+# PENTING — dua hal yang perlu dipahami:
+# 1. network_mode: host dipakai supaya container bisa mencapai backend
+#    NUSANTARA di http://127.0.0.1:8094 (proxy di mesin host). Tanpa ini,
+#    127.0.0.1 di dalam container menunjuk ke container itu sendiri.
+# 2. Container ini ALTERNATIF dari service systemd `nusantara-mcp` — keduanya
+#    sama-sama memakai port 8096, jadi jangan jalankan bersamaan. Kalau mau
+#    pakai container, matikan dulu servicenya:
+#      systemctl --user stop nusantara-mcp && systemctl --user disable nusantara-mcp
+#    (dan sebaliknya kalau mau balik ke systemd: docker compose down.)
+
+services:
+  mcp:
+    build: .
+    container_name: nusantara-mcp
+    network_mode: host
+    restart: unless-stopped
+    environment:
+      PORT: "8096"
+      MCP_HOST: "0.0.0.0"
+      NUSANTARA_API_BASE: "http://127.0.0.1:8094"
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8096/health"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
