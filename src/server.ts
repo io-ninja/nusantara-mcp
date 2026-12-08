@@ -1,6 +1,15 @@
 /**
  * NUSANTARA MCP server — Streamable HTTP (stateless).
  *
+ * v1.6.0: +4 tool Bus (list_bus_services, list_bus_koridor / bus_routes,
+ * get_live_buses, get_live_akap) — posisi live bus MitraDarat FMS via
+ * backend NUSANTARA /api/bus/* (BRT Nusantara, Teman Bus, KSPN, Perintis,
+ * AKAP). Koordinat sudah dikoreksi backend (lat/lon BRT & Teman Bus yang
+ * tertukar di API mentah FMS sudah diperbaiki di hulu).
+ *
+ * v1.5.0: +3 tool Kopdes (search_kopdes, kopdes_summary, kopdes_near) —
+ * 83.308 Koperasi Desa Merah Putih dari SIMKOPDES snapshot 13 Agu 2026.
+ *
  * Mengekspos backend NUSANTARA (https://nusantara.i-o.my.id) sebagai MCP tools:
  * kapal, pesawat, pelabuhan, bandara (via proxy :8094) + pencarian kereta
  * (indeks lokal data/trains-index.json).
@@ -45,6 +54,13 @@ import {
 } from "./commodity.js";
 import { ensureLiveFeed, getLiveTrain, getLiveTrains } from "./livetrains.js";
 import { nearestTransit } from "./transit.js";
+import { kopdesNear, kopdesSummary, searchKopdes } from "./kopdes.js";
+import {
+  getLiveAkap,
+  getLiveBuses,
+  listBusKoridor,
+  listBusServices,
+} from "./bus.js";
 
 const PORT = process.env.PORT ? Number(process.env.PORT) : 8096;
 // Bind address. Default 127.0.0.1 (loopback only — Cloudflare Tunnel is the
@@ -65,7 +81,7 @@ function text(obj: unknown) {
 function createMcpServer() {
   const server = new McpServer({
     name: "nusantara-mcp",
-    version: "1.4.0",
+    version: "1.6.0",
   });
 
   server.registerTool(
@@ -425,6 +441,72 @@ function createMcpServer() {
   );
 
   server.registerTool(
+    "search_kopdes",
+    {
+      description:
+        "Cari Koperasi Desa/Kelurahan Merah Putih (83.308 titik se-Indonesia, SIMKOPDES snapshot 13 Agustus 2026) berdasarkan nama kopdes/desa/kecamatan/kabupaten/provinsi. CATATAN KEJUJURAN: sebagian besar titik menunjukkan POSISI DESA dari SIMKOPDES, bukan lokasi gerai — hanya 1.039 titik yang merupakan lokasi gerai asli (jenis_titik 'Titik gerai asli'); 427 titik bertanda koordinat_meragukan=1 (koordinat kemungkinan salah tempat).",
+      inputSchema: z.object({
+        query: z
+          .string()
+          .describe('Kata kunci, mis. "Marengmang", "Sukajaya", "Kalijati".'),
+        provinsi: z
+          .string()
+          .optional()
+          .describe('Saring provinsi persis, mis. "Jawa Barat".'),
+        gerai_only: z
+          .boolean()
+          .optional()
+          .describe("True = hanya titik gerai asli (1.039 titik)."),
+        min_omzet: z
+          .number()
+          .min(0)
+          .optional()
+          .describe("Omzet minimum (Rupiah), mis. 1000000."),
+        limit: z.number().int().min(1).max(30).optional().describe("Default 10, maks 30."),
+      }),
+    },
+    async ({ query, provinsi, gerai_only, min_omzet, limit }) => {
+      return text(
+        searchKopdes({ query, provinsi, gerai_only, min_omzet, limit: limit ?? 10 }),
+      );
+    },
+  );
+
+  server.registerTool(
+    "kopdes_summary",
+    {
+      description:
+        "Ringkasan nasional Koperasi Desa Merah Putih: total 83.308 titik di 38 provinsi, jumlah titik gerai asli vs posisi desa, total omzet + transaksi, jumlah koordinat meragukan (427), dan 10 provinsi terbanyak. Data SIMKOPDES snapshot 13 Agustus 2026 — titik portal = posisi desa, bukan lokasi gerai.",
+      inputSchema: z.object({}),
+    },
+    async () => {
+      return text(kopdesSummary());
+    },
+  );
+
+  server.registerTool(
+    "kopdes_near",
+    {
+      description:
+        "Koperasi Desa Merah Putih terdekat dari satu koordinat (jarak haversine, diurutkan terdekat dulu). CATATAN KEJUJURAN: titik menunjukkan posisi desa dari SIMKOPDES (snapshot 13 Agustus 2026), bukan lokasi gerai — hanya titik ber-jenis 'Titik gerai asli' yang merupakan lokasi gerai; waspadai koordinat_meragukan=1.",
+      inputSchema: z.object({
+        lat: z.number().min(-11).max(6).describe("Lintang, mis. -6.55."),
+        lon: z.number().min(95).max(141).describe("Bujur, mis. 107.75."),
+        radius_km: z
+          .number()
+          .min(1)
+          .max(200)
+          .optional()
+          .describe("Radius pencarian (default 25 km, maks 200 km)."),
+        limit: z.number().int().min(1).max(30).optional().describe("Default 10, maks 30."),
+      }),
+    },
+    async ({ lat, lon, radius_km, limit }) => {
+      return text(kopdesNear({ lat, lon, radius_km: radius_km ?? 25, limit: limit ?? 10 }));
+    },
+  );
+
+  server.registerTool(
     "nearest_transit",
     {
       description:
@@ -436,6 +518,96 @@ function createMcpServer() {
     },
     async ({ place, radius_km }) => {
       return text(await nearestTransit({ place, radius_km: radius_km ?? 10 }));
+    },
+  );
+
+  server.registerTool(
+    "list_bus_services",
+    {
+      description:
+        "Daftar 5 layanan bus live dari MitraDarat FMS (BRT Nusantara 17 layanan, Teman Bus 7, KSPN 15, Perintis 32, AKAP) beserta layanan/koridornya. Pakai ini dulu sebelum menanyakan koridor atau posisi live bus.",
+      inputSchema: z.object({}),
+    },
+    async () => {
+      return text(await listBusServices());
+    },
+  );
+
+  const busKoridorSchema = z.object({
+    service: z
+      .enum(["brt", "tbs", "kspn", "perintis"])
+      .describe("Layanan: brt (BRT Nusantara), tbs (Teman Bus), kspn (KSPN), perintis (Perintis)."),
+    code: z
+      .string()
+      .optional()
+      .describe('Kode layanan, mis. "TSMG" (BRT Trans Semarang), "TBBS" (Teman Bus). Kosong = semua koridor layanan itu.'),
+  });
+
+  const busKoridorHandler = async ({ service, code }: { service: "brt" | "tbs" | "kspn" | "perintis"; code?: string }) => {
+    return text(await listBusKoridor({ service, code }));
+  };
+
+  server.registerTool(
+    "list_bus_koridor",
+    {
+      description:
+        "Daftar koridor (rute) satu layanan bus: nama koridor, rute asal–tujuan, jam operasional. Isi code untuk satu layanan (mis. TSMG), kosongkan untuk semua koridor layanan itu.",
+      inputSchema: busKoridorSchema,
+    },
+    busKoridorHandler,
+  );
+
+  server.registerTool(
+    "bus_routes",
+    {
+      description:
+        "Alias dari list_bus_koridor: daftar koridor (rute) satu layanan bus (BRT Nusantara, Teman Bus, KSPN, Perintis).",
+      inputSchema: busKoridorSchema,
+    },
+    busKoridorHandler,
+  );
+
+  server.registerTool(
+    "get_live_buses",
+    {
+      description:
+        "Posisi GPS LIVE bus di satu koridor (BRT Nusantara, Teman Bus, KSPN, Perintis) dari MitraDarat FMS. Kembalikan maks 50 bus + total. Bila tidak ada bus live, kembalikan daftar kosong — itu normal, bukan error. Koordinat sudah dikoreksi backend (lat/lon BRT & Teman Bus yang tertukar di API mentah sudah diperbaiki).",
+      inputSchema: z.object({
+        service: z
+          .enum(["brt", "tbs", "kspn", "perintis"])
+          .describe("Layanan: brt, tbs, kspn, perintis."),
+        code: z
+          .string()
+          .optional()
+          .describe('Kode layanan, mis. "TSMG".'),
+        koridor: z
+          .string()
+          .optional()
+          .describe('Kode koridor, mis. "1" atau "ID-SU-K01".'),
+        limit: z.number().int().min(1).max(50).optional().describe("Default 50."),
+      }),
+    },
+    async ({ service, code, koridor, limit }) => {
+      return text(await getLiveBuses({ service, code, koridor, limit: limit ?? 50 }));
+    },
+  );
+
+  server.registerTool(
+    "get_live_akap",
+    {
+      description:
+        "Posisi GPS LIVE bus AKAP (antar kota antar provinsi) se-Indonesia dari MitraDarat FMS — sekitar 1.400+ bus saat jam sibuk. Bisa disaring bbox dan/atau plat/nomor bus. Kembalikan maks 50 bus + total. Koordinat sudah benar (tidak tertukar).",
+      inputSchema: z.object({
+        bbox: z.string().optional().describe(BBOX_DESC),
+        q: z
+          .string()
+          .optional()
+          .describe('Saring plat/nomor bus, mis. "B 7298 FAB" atau "7298".'),
+        limit: z.number().int().min(1).max(50).optional().describe("Default 50."),
+      }),
+    },
+    async ({ bbox, q, limit }) => {
+      return text(await getLiveAkap({ bbox, q, limit: limit ?? 50 }));
     },
   );
 
@@ -454,6 +626,7 @@ function createMcpServer() {
         ports_total: 676,
         airports_total: 82,
         trains_total: loadTrains().length,
+        bus_services: ["brt", "tbs", "kspn", "perintis", "akap"],
         app: "https://nusantara.i-o.my.id",
         mcp: PUBLIC_URL,
       });
@@ -494,9 +667,17 @@ const httpServer = createServer(async (req, res) => {
           "search_commodity_datasets",
           "commodity_polygons",
           "commodity_summary",
+          "search_kopdes",
+          "kopdes_summary",
+          "kopdes_near",
           "get_live_trains",
           "get_live_train",
           "nearest_transit",
+          "list_bus_services",
+          "list_bus_koridor",
+          "bus_routes",
+          "get_live_buses",
+          "get_live_akap",
           "nusantara_status",
         ],
       }),

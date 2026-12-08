@@ -1,6 +1,6 @@
 # NUSANTARA MCP
 
-MCP server untuk **NUSANTARA** — peta live Indonesia (kereta, kapal, pesawat, komoditas) di https://nusantara.i-o.my.id.
+MCP server untuk **NUSANTARA** — peta live Indonesia (kereta, kapal, pesawat, komoditas, kopdes, bus live) di https://nusantara.i-o.my.id.
 
 Server ini mengekspos backend NUSANTARA sebagai MCP tools lewat **Streamable HTTP** (stateless), supaya asisten/AI lain bisa bertanya soal posisi kapal, pesawat, pelabuhan, bandara, dan jadwal kereta Indonesia — tanpa membuka halamannya.
 
@@ -25,9 +25,16 @@ Server ini mengekspos backend NUSANTARA sebagai MCP tools lewat **Streamable HTT
 | `search_commodity_datasets` | Katalog 79 dataset komoditas berkoordinat + link sumber. |
 | `commodity_polygons` | Poligon komoditas live dari ArcGIS (sawit, PITTI, IUP tambang, budidaya, sawah) per area. |
 | `commodity_summary` | Ringkasan komoditas satu tempat: semua layer + titik dalam radius (disaring jarak, bukan nama). |
+| `search_kopdes` | Cari Koperasi Desa Merah Putih (83.308 titik) per nama/desa/kecamatan/kabupaten/provinsi; bisa disaring provinsi, hanya titik gerai asli, atau omzet minimum. |
+| `kopdes_summary` | Ringkasan nasional Kopdes: total, 38 provinsi, titik gerai vs posisi desa, total omzet + transaksi, koordinat meragukan, 10 provinsi terbanyak. |
+| `kopdes_near` | Kopdes terdekat dari koordinat (haversine, default radius 25 km). |
 | `get_live_trains` | Posisi GPS live kereta yang sedang melaporkan lokasi (168Railway). |
 | `get_live_train` | Posisi GPS live satu kereta berdasarkan kode. |
 | `nearest_transit` | Moda & transit terdekat di satu tempat: stasiun, halte MOTIS per moda, pelabuhan, bandara + kendaraan live di sekitar. |
+| `list_bus_services` | 5 layanan bus live MitraDarat FMS: BRT Nusantara (17), Teman Bus (7), KSPN (15), Perintis (32), AKAP. |
+| `list_bus_koridor` | Daftar koridor (rute) satu layanan bus. Alias: `bus_routes`. |
+| `get_live_buses` | Posisi GPS live bus di satu koridor (BRT/Teman Bus/KSPN/Perintis), maks 50 + total. |
+| `get_live_akap` | Posisi GPS live bus AKAP se-Indonesia (bbox + filter plat opsional), maks 50 + total. |
 | `nusantara_status` | Status backend + jumlah data + URL aplikasi. |
 
 ## Trip planner (MOTIS)
@@ -63,6 +70,37 @@ transit tersedikit; harga ditandai belum ada datanya. Kalau GTFS Fares diisi,
   perikanan budidaya, lahan baku sawah — query langsung ke ArcGIS REST per
   bbox (`data/poly-layers.json`); yang dikembalikan jumlah di area + sampel
   atribut (bukan semua poligon).
+
+## Data Kopdes (Koperasi Desa Merah Putih)
+
+- **83.308 titik se-Indonesia, 38 provinsi** — SIMKOPDES snapshot 13 Agustus
+  2026 via mirror publik danylaksono kopdes-report (CC-BY-4.0), diperkaya
+  titik gerai asli + data RMS; dataset yang sama dengan layer Kopdes di
+  aplikasi KOMODITAS / NUSANTARA. Di repo datanya berupa
+  `data/kopdes-points.json.b64` (base64 dari gzip — karena push hanya
+  menerima file UTF-8); artefak deploy `data/kopdes-points.json.gz`
+  (gzip langsung, di-SFTP ke VPS) dibaca lebih dulu bila ada.
+- **Label kejujuran:** 82.268 titik bersumber "portal" = **posisi desa** dari
+  SIMKOPDES, **bukan lokasi gerai**. Hanya **1.039 titik** yang merupakan
+  lokasi gerai asli (`sumber_koordinat: "titik_gerai"`). Semua tool Kopdes
+  mengembalikan `jenis_titik` ("Titik gerai asli" / "Posisi desa
+  (SIMKOPDES)") beserta catatan ini.
+- **427 titik bertanda `koordinat_meragukan=1`** (koordinat portal lebih dari
+  25 km dari centroid desa Kemendagri-nya) — tool mengembalikan peringatan
+  untuk baris tersebut.
+- **Angka nasional:** 10.237 baris beromzet (total omzet
+  Rp284.661.448.596), total transaksi 29.223.984.
+
+## Posisi live bus (MitraDarat FMS)
+
+`list_bus_services` / `list_bus_koridor` (`bus_routes`) / `get_live_buses` /
+`get_live_akap` memakai endpoint `/api/bus/*` backend NUSANTARA (proxy
+:8094). MCP tidak pernah memanggil FMS langsung dan tidak menangani
+kredensial FMS (token JWT 2j24m di-refresh backend; hanya IP VPS backend
+yang di-whitelist). **Koordinat sudah dikoreksi backend:** di API mentah
+FMS, lat/lon bus BRT & Teman Bus tertukar — backend memperbaikinya, jadi
+lat/lon di tool ini sudah benar. Hasil kosong ("Data Not Found") adalah
+kondisi normal: tidak ada bus live di layanan/koridor itu saat itu.
 
 ## Posisi live kereta (GPS)
 
@@ -163,3 +201,9 @@ Cloudflare Tunnel "uy": `nmcp.i-o.my.id → http://localhost:8096` (lihat `cf_ad
 - Data kapal/pesawat adalah posisi terakhir dari sumber gratis (bukan real-time detik-per-detik); sumber tidak resmi (MarineTraffic/FR24) bisa berubah sewaktu-waktu.
 - `search_trains`/`get_train` memakai indeks ringkas (kode, nama, relasi, jam berangkat/tiba, jumlah pemberhentian) — jadwal per-stasiun lengkap belum diekspos.
 - Pemakaian pribadi, non-komersial.
+
+## Riwayat versi
+
+- **v1.6.0** (2026-12-08) — +4 tool Bus (`list_bus_services`, `list_bus_koridor` + alias `bus_routes`, `get_live_buses`, `get_live_akap`): posisi live bus MitraDarat FMS via backend NUSANTARA `/api/bus/*` (BRT Nusantara 17 layanan, Teman Bus 7, KSPN 15, Perintis 32, AKAP ~1.484 bus live); koordinat sudah dikoreksi backend (lat/lon BRT & Teman Bus tertukar di API mentah).
+- **v1.5.0** (2026-12-08) — +3 tool Kopdes (`search_kopdes`, `kopdes_summary`, `kopdes_near`): 83.308 Koperasi Desa Merah Putih, SIMKOPDES snapshot 13 Agu 2026, dengan label kejujuran (titik portal = posisi desa, 1.039 titik gerai asli, 427 koordinat meragukan).
+- **v1.4.0** (2026-12-07) — +`nearest_transit` (stasiun, halte MOTIS, pelabuhan, bandara + kendaraan live terdekat).
