@@ -62,6 +62,9 @@ export interface LiveBus {
   layanan: string | null;
   koridor: string | null;
   rute: string | null;
+  jenis: string | null;
+  jenis_label: string | null;
+  po: string | null;
   lat: number | null;
   lon: number | null;
   speed_kmh: number | null;
@@ -84,6 +87,9 @@ function normBus(b: any): LiveBus {
     layanan: b.layanan ?? b.layanan_code ?? b.code ?? null,
     koridor: b.koridor ?? b.koridor_code ?? null,
     rute: b.rute ?? b.route ?? b.origin_toward ?? null,
+    jenis: b.jenis ?? null,
+    jenis_label: b.jenis_label ?? b.jenis ?? null,
+    po: b.po ?? b.nama_po ?? b.perusahaan ?? b.nama_perusahaan ?? b.perusahaan_otobus ?? b.operator ?? b.company ?? b.company_name ?? null,
     lat: toNum(b.lat ?? b.latitude),
     lon: toNum(b.lon ?? b.longitude),
     speed_kmh: toNum(b.speed ?? b.speed_kmh),
@@ -255,7 +261,7 @@ export async function getLiveAkap(opts: {
   const q = (opts.q ?? "").trim().toLowerCase();
   const filtered = q
     ? allRaw.filter((b: any) =>
-        [b.plate ?? b.plate_number ?? "", b.bus ?? b.label ?? "", b.jenis ?? ""]
+        [b.plate ?? b.plate_number ?? "", b.bus ?? b.label ?? "", b.jenis ?? "", b.jenis_label ?? "", b.po ?? ""]
           .join(" ")
           .toLowerCase()
           .includes(q),
@@ -272,6 +278,6 @@ export async function getLiveAkap(opts: {
     note:
       all.length === 0
         ? "Tidak ada bus AKAP yang sedang live (atau tidak ada yang cocok dengan filter) saat ini."
-        : "Posisi GPS live bus AKAP dari MitraDarat FMS (via backend NUSANTARA).",
+        : "Posisi GPS live bus AKAP dari MitraDarat FMS (via backend NUSANTARA). Setiap bus membawa jenis + jenis_label (mis. AKAP = angkutan penumpang antarkota antarprovinsi; Barang = angkutan barang bila FMS mengirimnya). Field po selalu null saat ini: dump raw lastPositionAKAP 2026-12-08 hanya berisi jenis/plate_number/latitude/longitude/last_update/direct/speed, tidak ada nama PO/perusahaan/operator dari FMS — jangan menebak PO dari plat.",
   };
 }

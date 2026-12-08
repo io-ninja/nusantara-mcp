@@ -1,6 +1,9 @@
 /**
  * NUSANTARA MCP server — Streamable HTTP (stateless).
  *
+ * v1.6.3: get_live_akap mengembalikan jenis/jenis_label/po per bus
+ * (po null — FMS tidak menyediakan nama PO/perusahaan).
+ *
  * v1.6.1: kopdes_summary bisa difilter provinsi/kabupaten/kecamatan
  * (rekap satu wilayah: total, beroperasi, total omzet + transaksi) supaya
  * pertanyaan lanjutan per wilayah bisa dijawab — sebelumnya hanya nasional.
@@ -85,7 +88,7 @@ function text(obj: unknown) {
 function createMcpServer() {
   const server = new McpServer({
     name: "nusantara-mcp",
-    version: "1.6.2",
+    version: "1.6.3",
   });
 
   server.registerTool(
@@ -604,13 +607,13 @@ function createMcpServer() {
     "get_live_akap",
     {
       description:
-        "Posisi GPS LIVE bus AKAP (antar kota antar provinsi) se-Indonesia dari MitraDarat FMS — sekitar 1.400+ bus saat jam sibuk. Bisa disaring bbox dan/atau plat/nomor bus. Kembalikan maks 50 bus + total. Koordinat sudah benar (tidak tertukar).",
+        "Posisi GPS LIVE bus AKAP (antar kota antar provinsi) se-Indonesia dari MitraDarat FMS — sekitar 1.400+ bus saat jam sibuk. Bisa disaring bbox dan/atau plat/nomor/jenis bus. Setiap bus berisi jenis + jenis_label (AKAP/barang sesuai data FMS) dan po (null: FMS tidak menyediakan nama PO/perusahaan). Kembalikan maks 50 bus + total. Koordinat sudah benar (tidak tertukar).",
       inputSchema: z.object({
         bbox: z.string().optional().describe(BBOX_DESC),
         q: z
           .string()
           .optional()
-          .describe('Saring plat/nomor bus, mis. "B 7298 FAB" atau "7298".'),
+          .describe('Saring plat/nomor/jenis bus, mis. "B 7298 FAB", "7298", atau "AKAP".'),
         limit: z.number().int().min(1).max(50).optional().describe("Default 50."),
       }),
     },

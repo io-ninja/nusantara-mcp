@@ -34,7 +34,7 @@ Server ini mengekspos backend NUSANTARA sebagai MCP tools lewat **Streamable HTT
 | `list_bus_services` | 5 layanan bus live MitraDarat FMS: BRT Nusantara (17), Teman Bus (7), KSPN (15), Perintis (32), AKAP. |
 | `list_bus_koridor` | Daftar koridor (rute) satu layanan bus. Alias: `bus_routes`. |
 | `get_live_buses` | Posisi GPS live bus di satu koridor (BRT/Teman Bus/KSPN/Perintis), maks 50 + total. |
-| `get_live_akap` | Posisi GPS live bus AKAP se-Indonesia (bbox + filter plat opsional), maks 50 + total. |
+| `get_live_akap` | Posisi GPS live bus AKAP se-Indonesia (bbox + filter plat/jenis opsional), maks 50 + total; tiap bus berisi `jenis`, `jenis_label`, `po` (null — FMS tidak menyediakan nama PO). |
 | `nusantara_status` | Status backend + jumlah data + URL aplikasi. |
 
 ## Trip planner (MOTIS)
@@ -204,6 +204,15 @@ Cloudflare Tunnel "uy": `nmcp.i-o.my.id → http://localhost:8096` (lihat `cf_ad
 
 ## Riwayat versi
 
+- **v1.6.3** (2026-12-08) — `get_live_akap` (dan bus live lain) kini
+  mengembalikan `jenis` + `jenis_label` bahasa sederhana (AKAP =
+  angkutan penumpang antarkota antarprovinsi; Barang = angkutan barang
+  bila FMS mengirimnya) dan `po`. Dump raw `lastPositionAKAP`
+  2026-12-08 (1.485 bus, semuanya `jenis: "AKAP"`, keys hanya
+  `jenis/plate_number/latitude/longitude/last_update/direct/speed`)
+  membuktikan FMS tidak menyediakan nama PO/perusahaan/operator, jadi
+  `po` selalu `null` dan catatan tool menyatakannya — PO tidak ditebak
+  dari plat.
 - **v1.6.2** (2026-12-08) — perbaiki tool bus non-AKAP: `list_bus_koridor`
   tanpa `code` kini mengagregasi koridor semua layanan (dulu error
   backend 400), `get_live_buses` dengan `code` tanpa `koridor`
