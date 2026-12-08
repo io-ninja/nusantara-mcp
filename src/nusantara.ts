@@ -17,7 +17,7 @@ import path from "node:path";
 export const API_BASE =
   process.env.NUSANTARA_API_BASE ?? "http://127.0.0.1:8094";
 
-async function getJson(pathname: string, timeoutMs = 30000): Promise<any> {
+export async function getJson(pathname: string, timeoutMs = 30000): Promise<any> {
   const ctrl = new AbortController();
   const t = setTimeout(() => ctrl.abort(), timeoutMs);
   try {
