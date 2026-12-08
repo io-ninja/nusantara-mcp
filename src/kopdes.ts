@@ -166,15 +166,33 @@ export function searchKopdes(opts: {
 
 let summaryCache: any = null;
 
-export function kopdesSummary() {
-  if (summaryCache) return summaryCache;
-  const all = rows();
+export function kopdesSummary(opts?: {
+  provinsi?: string;
+  kabupaten?: string;
+  kecamatan?: string;
+}) {
+  const prov = (opts?.provinsi ?? "").trim().toLowerCase();
+  const kab = (opts?.kabupaten ?? "").trim().toLowerCase();
+  const kec = (opts?.kecamatan ?? "").trim().toLowerCase();
+  const filtered = prov || kab || kec;
+  // Tanpa filter: pakai cache nasional. Dengan filter: hitung fresh (scan 83 ribu
+  // baris itu murah) supaya pertanyaan lanjutan per wilayah bisa dijawab.
+  if (!filtered && summaryCache) return summaryCache;
+  const all = rows().filter((p: any) => {
+    if (prov && p[6].toLowerCase() !== prov) return false;
+    if (kab && p[5].toLowerCase() !== kab) return false;
+    if (kec && p[4].toLowerCase() !== kec) return false;
+    return true;
+  });
   let gerai = 0;
   let omzetRows = 0;
   let totalOmzet = 0;
   let totalTrx = 0;
   let meragukan = 0;
+  let beroperasi = 0;
+  let statusKosong = 0;
   const byProv = new Map<string, number>();
+  const byKec = new Map<string, number>();
   for (const p of all) {
     if (p[7] === "titik_gerai") gerai++;
     if ((p[9] || 0) > 0) {
@@ -183,17 +201,32 @@ export function kopdesSummary() {
     }
     totalTrx += p[10] || 0;
     if (p[12] === 1) meragukan++;
+    if (String(p[8] ?? "").toLowerCase() === "beroperasi") beroperasi++;
+    else if (!String(p[8] ?? "").trim()) statusKosong++;
     byProv.set(p[6], (byProv.get(p[6]) ?? 0) + 1);
+    byKec.set(p[4], (byKec.get(p[4]) ?? 0) + 1);
   }
   const topProvinsi = [...byProv.entries()]
     .sort((a, b) => b[1] - a[1])
     .slice(0, 10)
     .map(([provinsi, jumlah]) => ({ provinsi, jumlah }));
-  summaryCache = {
+  const topKecamatan = [...byKec.entries()]
+    .sort((a, b) => b[1] - a[1])
+    .slice(0, 10)
+    .map(([kecamatan, jumlah]) => ({ kecamatan, jumlah }));
+  const cakupan = filtered
+    ? [opts?.kecamatan, opts?.kabupaten, opts?.provinsi]
+        .filter(Boolean)
+        .join(", ")
+    : "Nasional";
+  const out: any = {
+    cakupan,
     total: all.length,
     jumlah_provinsi: byProv.size,
     titik_gerai_asli: gerai,
     titik_posisi_desa: all.length - gerai,
+    beroperasi,
+    status_tidak_tercatat: statusKosong,
     baris_dengan_omzet: omzetRows,
     total_omzet_rp: totalOmzet,
     total_transaksi: totalTrx,
@@ -202,9 +235,13 @@ export function kopdesSummary() {
     snapshot: KOPDES_SNAPSHOT,
     sumber:
       "SIMKOPDES via mirror danylaksono kopdes-report (CC-BY-4.0), diperkaya agy (titik gerai) + Hermes RMS",
-    catatan: KOPDES_HONEST_NOTE,
+    catatan:
+      KOPDES_HONEST_NOTE +
+      " Status operasional kosong berarti tidak tercatat di data, bukan berarti tidak beroperasi.",
   };
-  return summaryCache;
+  if (filtered) out.kecamatan_terbanyak = topKecamatan;
+  if (!filtered) summaryCache = out;
+  return out;
 }
 
 export function kopdesNear(opts: {

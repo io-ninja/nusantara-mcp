@@ -1,6 +1,10 @@
 /**
  * NUSANTARA MCP server — Streamable HTTP (stateless).
  *
+ * v1.6.1: kopdes_summary bisa difilter provinsi/kabupaten/kecamatan
+ * (rekap satu wilayah: total, beroperasi, total omzet + transaksi) supaya
+ * pertanyaan lanjutan per wilayah bisa dijawab — sebelumnya hanya nasional.
+ *
  * v1.6.0: +4 tool Bus (list_bus_services, list_bus_koridor / bus_routes,
  * get_live_buses, get_live_akap) — posisi live bus MitraDarat FMS via
  * backend NUSANTARA /api/bus/* (BRT Nusantara, Teman Bus, KSPN, Perintis,
@@ -81,7 +85,7 @@ function text(obj: unknown) {
 function createMcpServer() {
   const server = new McpServer({
     name: "nusantara-mcp",
-    version: "1.6.0",
+    version: "1.6.1",
   });
 
   server.registerTool(
@@ -476,11 +480,15 @@ function createMcpServer() {
     "kopdes_summary",
     {
       description:
-        "Ringkasan nasional Koperasi Desa Merah Putih: total 83.308 titik di 38 provinsi, jumlah titik gerai asli vs posisi desa, total omzet + transaksi, jumlah koordinat meragukan (427), dan 10 provinsi terbanyak. Data SIMKOPDES snapshot 13 Agustus 2026 — titik portal = posisi desa, bukan lokasi gerai.",
-      inputSchema: z.object({}),
+        "Ringkasan Koperasi Desa Merah Putih: total titik, jumlah titik gerai asli vs posisi desa, jumlah beroperasi, total omzet + transaksi, dan jumlah koordinat meragukan. Tanpa parameter = nasional (83.308 titik, 38 provinsi). Isi kabupaten/kecamatan/provinsi untuk rekap satu wilayah — WAJIB dipakai saat pertanyaan lanjutan membahas satu wilayah (mis. 'dan berapa yang beroperasi di Indramayu?'). Data SIMKOPDES snapshot 13 Agustus 2026 — titik portal = posisi desa, bukan lokasi gerai; status operasional kosong berarti tidak tercatat, bukan berarti tidak beroperasi.",
+      inputSchema: z.object({
+        provinsi: z.string().optional().describe("Nama provinsi, mis. 'Jawa Barat'."),
+        kabupaten: z.string().optional().describe("Nama kabupaten/kota, mis. 'Kabupaten Indramayu'."),
+        kecamatan: z.string().optional().describe("Nama kecamatan, mis. 'Kalijati'."),
+      }),
     },
-    async () => {
-      return text(kopdesSummary());
+    async ({ provinsi, kabupaten, kecamatan }) => {
+      return text(kopdesSummary({ provinsi, kabupaten, kecamatan }));
     },
   );
 

@@ -26,7 +26,7 @@ Server ini mengekspos backend NUSANTARA sebagai MCP tools lewat **Streamable HTT
 | `commodity_polygons` | Poligon komoditas live dari ArcGIS (sawit, PITTI, IUP tambang, budidaya, sawah) per area. |
 | `commodity_summary` | Ringkasan komoditas satu tempat: semua layer + titik dalam radius (disaring jarak, bukan nama). |
 | `search_kopdes` | Cari Koperasi Desa Merah Putih (83.308 titik) per nama/desa/kecamatan/kabupaten/provinsi; bisa disaring provinsi, hanya titik gerai asli, atau omzet minimum. |
-| `kopdes_summary` | Ringkasan nasional Kopdes: total, 38 provinsi, titik gerai vs posisi desa, total omzet + transaksi, koordinat meragukan, 10 provinsi terbanyak. |
+| `kopdes_summary` | Rekap Kopdes: tanpa parameter = nasional (total, 38 provinsi, titik gerai vs posisi desa, total omzet + transaksi, koordinat meragukan, 10 provinsi terbanyak); isi `kabupaten`/`kecamatan`/`provinsi` untuk rekap satu wilayah (total, beroperasi, total omzet + transaksi). |
 | `kopdes_near` | Kopdes terdekat dari koordinat (haversine, default radius 25 km). |
 | `get_live_trains` | Posisi GPS live kereta yang sedang melaporkan lokasi (168Railway). |
 | `get_live_train` | Posisi GPS live satu kereta berdasarkan kode. |
@@ -204,6 +204,7 @@ Cloudflare Tunnel "uy": `nmcp.i-o.my.id → http://localhost:8096` (lihat `cf_ad
 
 ## Riwayat versi
 
+- **v1.6.1** (2026-12-08) — `kopdes_summary` bisa difilter `provinsi`/`kabupaten`/`kecamatan` (rekap satu wilayah: total, beroperasi, total omzet + transaksi) supaya pertanyaan lanjutan per wilayah terjawab; tanpa filter tetap nasional seperti sebelumnya.
 - **v1.6.0** (2026-12-08) — +4 tool Bus (`list_bus_services`, `list_bus_koridor` + alias `bus_routes`, `get_live_buses`, `get_live_akap`): posisi live bus MitraDarat FMS via backend NUSANTARA `/api/bus/*` (BRT Nusantara 17 layanan, Teman Bus 7, KSPN 15, Perintis 32, AKAP ~1.484 bus live); koordinat sudah dikoreksi backend (lat/lon BRT & Teman Bus tertukar di API mentah).
 - **v1.5.0** (2026-12-08) — +3 tool Kopdes (`search_kopdes`, `kopdes_summary`, `kopdes_near`): 83.308 Koperasi Desa Merah Putih, SIMKOPDES snapshot 13 Agu 2026, dengan label kejujuran (titik portal = posisi desa, 1.039 titik gerai asli, 427 koordinat meragukan).
 - **v1.4.0** (2026-12-07) — +`nearest_transit` (stasiun, halte MOTIS, pelabuhan, bandara + kendaraan live terdekat).
