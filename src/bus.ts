@@ -16,8 +16,18 @@
  *
  * PENTING — koordinat: di API mentah FMS, field latitude/longitude bus
  * BRT & Teman Bus TERTUKAR (lat berisi bujur, lon berisi lintang).
- * Backend sudah mengoreksinya, jadi lat/lon di sini sudah benar — jangan
- * di-swap lagi di MCP.
+ * KSPN & AKAP mentahnya sudah benar (terverifikasi live 2026-12-08:
+ * KSPN Manado CAB031 lat 1.532, lon 124.916). Backend mengoreksi
+ * berdasarkan rentang koordinat Indonesia, jadi lat/lon di sini sudah
+ * benar untuk semua layanan — jangan di-swap lagi di MCP.
+ *
+ * Parameter: backend mewajibkan code+koridor untuk posisi live satu
+ * koridor. Tool ini TIDAK meneruskan panggilan kurang parameter ke
+ * backend (dulu menghasilkan error 400 "backend 400 untuk
+ * /api/bus/live?service=brt"): list_bus_koridor tanpa code mengagregasi
+ * semua layanan, get_live_buses dengan code tanpa koridor mengagregasi
+ * semua koridor layanan itu, dan tanpa code mengembalikan panduan
+ * memilih code (bukan error, bukan daftar kosong yang menyesatkan).
  *
  * "Data Not Found" / hasil kosong adalah kondisi normal: tidak ada bus
  * yang sedang live di layanan/koridor itu saat ini. Kembalikan daftar
@@ -84,33 +94,80 @@ function normBus(b: any): LiveBus {
 
 export async function listBusServices() {
   const d = await getJson("/api/bus/services");
-  const services = asArray(d);
+  const services = d.services ?? asArray(d);
+  const unavailable: string[] = [];
+  for (const svc of Array.isArray(services) ? services : []) {
+    for (const lay of svc.layanan ?? []) {
+      if (lay.available === false || !lay.code) unavailable.push(lay.name);
+    }
+  }
   return {
-    services:
-      services.length > 0
-        ? services
-        : (d.services ?? d),
-    note: "Layanan bus dari MitraDarat FMS (via backend NUSANTARA): BRT Nusantara, Teman Bus, KSPN, Perintis, AKAP.",
+    services,
+    note:
+      "Layanan bus dari MitraDarat FMS (via backend NUSANTARA): BRT Nusantara, Teman Bus, KSPN, Perintis, AKAP. " +
+      "Kode layanan KSPN/Perintis berbentuk kota, mis. MDN-Medan, BNA-Banda Aceh." +
+      (unavailable.length
+        ? ` Belum bisa dipilih karena FMS tidak memberi kodenya: ${unavailable.join(", ")}.`
+        : ""),
   };
+}
+
+async function layananOf(service: BusService) {
+  const d = await getJson("/api/bus/services");
+  const svc = (d.services ?? []).find((x: any) => x.service === service);
+  return (svc?.layanan ?? []) as any[];
 }
 
 export async function listBusKoridor(opts: {
   service: BusService;
   code?: string;
 }) {
-  const qs = new URLSearchParams({ service: opts.service });
-  if (opts.code) qs.set("code", opts.code);
+  if (!opts.code) {
+    // Semua koridor layanan ini: agregasi per layanan (backend
+    // mewajibkan code, daftar koridor di-cache backend 1 jam).
+    const layanan = await layananOf(opts.service);
+    const perLayanan = [];
+    let total = 0;
+    for (const lay of layanan) {
+      if (!lay.code) {
+        perLayanan.push({
+          code: null, name: lay.name, city: lay.city ?? null,
+          koridor_count_claimed: lay.koridor_count ?? null, total: 0,
+          koridor: [],
+          note: "Kode layanan tidak tersedia dari FMS, koridornya tidak bisa diambil.",
+        });
+        continue;
+      }
+      const one: any = await listBusKoridor({ service: opts.service, code: lay.code });
+      total += one.total;
+      perLayanan.push({
+        code: lay.code, name: lay.name, city: lay.city ?? null,
+        koridor_count_claimed: lay.koridor_count ?? null,
+        total: one.total, koridor: one.koridor,
+      });
+    }
+    return {
+      service: opts.service,
+      service_name: BUS_SERVICES[opts.service],
+      code: null,
+      total,
+      layanan: perLayanan,
+      note: "total = koridor yang benar-benar dikembalikan FMS; koridor_count_claimed = klaim jumlah koridor di daftar layanan FMS (untuk KSPN/Perintis klaimnya jauh lebih besar daripada yang dikembalikan endpoint koridor).",
+    };
+  }
+  const qs = new URLSearchParams({ service: opts.service, code: opts.code });
   const d = await getJson(`/api/bus/koridor?${qs.toString()}`);
-  const koridor = asArray(d);
+  const koridor = d.koridor ?? asArray(d);
   return {
     service: opts.service,
     service_name: BUS_SERVICES[opts.service],
-    code: opts.code ?? null,
+    code: opts.code,
     total: koridor.length,
-    koridor:
-      koridor.length > 0
-        ? koridor
-        : (d.koridor ?? d),
+    koridor,
+    note:
+      koridor.length === 0
+        ? "FMS tidak mengembalikan koridor untuk layanan ini saat ini (bukan berarti layanannya tidak ada — cek koridor_count di list_bus_services)."
+        : undefined,
   };
 }
 
@@ -120,23 +177,68 @@ export async function getLiveBuses(opts: {
   koridor?: string;
   limit?: number;
 }) {
-  const qs = new URLSearchParams({ service: opts.service });
-  if (opts.code) qs.set("code", opts.code);
-  if (opts.koridor) qs.set("koridor", opts.koridor);
+  const limit = Math.max(1, Math.min(opts.limit ?? 50, 50));
+  if (!opts.code) {
+    // Backend mewajibkan code+koridor; jangan teruskan panggilan kurang
+    // parameter (dulu: error 400). Kembalikan panduan + kode yang ada.
+    const layanan = await layananOf(opts.service);
+    return {
+      service: opts.service,
+      service_name: BUS_SERVICES[opts.service],
+      code: null,
+      koridor: opts.koridor ?? null,
+      total: 0,
+      buses: [],
+      note:
+        "Butuh code layanan (dan koridor) untuk posisi live non-AKAP — FMS tidak punya endpoint semua bus untuk layanan ini. " +
+        "Panggil list_bus_services / list_bus_koridor dulu, lalu get_live_buses dengan code+koridor, " +
+        "atau code saja untuk semua koridor layanan itu.",
+      available_codes: layanan.filter((l: any) => l.code).map((l: any) => l.code),
+    };
+  }
+  if (!opts.koridor) {
+    // Semua koridor satu layanan: agregasi (bounded, maks ~21 koridor).
+    const kor: any = await listBusKoridor({ service: opts.service, code: opts.code });
+    const all: LiveBus[] = [];
+    const perKoridor = [];
+    for (const k of kor.koridor ?? []) {
+      const one: any = await getLiveBuses({
+        service: opts.service, code: opts.code, koridor: String(k.koridor), limit: 50,
+      });
+      perKoridor.push({ koridor: String(k.koridor), rute: k.rute ?? null, total: one.total });
+      all.push(...one.buses);
+    }
+    return {
+      service: opts.service,
+      service_name: BUS_SERVICES[opts.service],
+      code: opts.code,
+      koridor: null,
+      total: all.length,
+      returned: Math.min(all.length, limit),
+      per_koridor: perKoridor,
+      buses: all.slice(0, limit),
+      note:
+        all.length === 0
+          ? "Tidak ada bus yang sedang live di layanan ini saat ini (Data Not Found dari FMS — normal bila tidak ada bus beroperasi; KSPN/Perintis memang hampir selalu kosong)."
+          : "Posisi GPS live semua koridor layanan ini dari MitraDarat FMS (via backend NUSANTARA); koordinat sudah dikoreksi backend.",
+    };
+  }
+  const qs = new URLSearchParams({
+    service: opts.service, code: opts.code, koridor: opts.koridor,
+  });
   const d = await getJson(`/api/bus/live?${qs.toString()}`);
   const all = asArray(d).map(normBus);
-  const limit = Math.max(1, Math.min(opts.limit ?? 50, 50));
   return {
     service: opts.service,
     service_name: BUS_SERVICES[opts.service],
-    code: opts.code ?? null,
-    koridor: opts.koridor ?? null,
+    code: opts.code,
+    koridor: opts.koridor,
     total: all.length,
     buses: all.slice(0, limit),
     note:
       all.length === 0
         ? "Tidak ada bus yang sedang live di layanan/koridor ini saat ini (Data Not Found dari FMS — normal bila tidak ada bus beroperasi)."
-        : "Posisi GPS live dari MitraDarat FMS (via backend NUSANTARA); koordinat sudah dikoreksi backend (lat/lon BRT & Teman Bus yang tertukar di API mentah sudah diperbaiki).",
+        : "Posisi GPS live dari MitraDarat FMS (via backend NUSANTARA); koordinat sudah dikoreksi backend (lat/lon BRT & Teman Bus yang tertukar di API mentah sudah diperbaiki; KSPN mentahnya sudah benar).",
   };
 }
 

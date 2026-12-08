@@ -85,7 +85,7 @@ function text(obj: unknown) {
 function createMcpServer() {
   const server = new McpServer({
     name: "nusantara-mcp",
-    version: "1.6.1",
+    version: "1.6.2",
   });
 
   server.registerTool(
@@ -559,7 +559,7 @@ function createMcpServer() {
     "list_bus_koridor",
     {
       description:
-        "Daftar koridor (rute) satu layanan bus: nama koridor, rute asal–tujuan, jam operasional. Isi code untuk satu layanan (mis. TSMG), kosongkan untuk semua koridor layanan itu.",
+        "Daftar koridor (rute) satu layanan bus: nama koridor, rute asal–tujuan, jam operasional. Isi code untuk satu layanan (mis. TSMG, TBBS, MDN-Medan), kosongkan untuk agregasi semua koridor layanan itu per layanan.",
       inputSchema: busKoridorSchema,
     },
     busKoridorHandler,
@@ -579,7 +579,7 @@ function createMcpServer() {
     "get_live_buses",
     {
       description:
-        "Posisi GPS LIVE bus di satu koridor (BRT Nusantara, Teman Bus, KSPN, Perintis) dari MitraDarat FMS. Kembalikan maks 50 bus + total. Bila tidak ada bus live, kembalikan daftar kosong — itu normal, bukan error. Koordinat sudah dikoreksi backend (lat/lon BRT & Teman Bus yang tertukar di API mentah sudah diperbaiki).",
+        "Posisi GPS LIVE bus non-AKAP (BRT Nusantara, Teman Bus, KSPN, Perintis) dari MitraDarat FMS. Isi code+koridor untuk satu koridor (mis. code TSMG koridor 1; KSPN code MDN-Medan), atau code saja untuk semua koridor layanan itu. Tanpa code tidak ada data semua-bus di FMS — tool mengembalikan panduan + daftar kode, bukan error. Kembalikan maks 50 bus + total. Bila tidak ada bus live, daftar kosong itu normal (KSPN/Perintis hampir selalu kosong), bukan error. Koordinat sudah dikoreksi backend.",
       inputSchema: z.object({
         service: z
           .enum(["brt", "tbs", "kspn", "perintis"])
@@ -587,7 +587,7 @@ function createMcpServer() {
         code: z
           .string()
           .optional()
-          .describe('Kode layanan, mis. "TSMG".'),
+          .describe('Kode layanan, mis. "TSMG" (BRT), "TBBS" (Teman Bus), "MDN-Medan" (KSPN), "BNA-Banda Aceh" (Perintis). Kosong = panduan memilih code.'),
         koridor: z
           .string()
           .optional()

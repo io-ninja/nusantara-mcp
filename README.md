@@ -204,6 +204,14 @@ Cloudflare Tunnel "uy": `nmcp.i-o.my.id → http://localhost:8096` (lihat `cf_ad
 
 ## Riwayat versi
 
+- **v1.6.2** (2026-12-08) — perbaiki tool bus non-AKAP: `list_bus_koridor`
+  tanpa `code` kini mengagregasi koridor semua layanan (dulu error
+  backend 400), `get_live_buses` dengan `code` tanpa `koridor`
+  mengagregasi semua koridor layanan itu, dan tanpa `code`
+  mengembalikan panduan + daftar kode yang tersedia (bukan error, bukan
+  kosong menyesatkan). Kode KSPN/Perintis berbentuk kota
+  (`MDN-Medan`, `BNA-Banda Aceh`); Metro Jabar Trans ditandai belum
+  tersedia (FMS tidak memberi kodenya); bus live kini membawa `rute`.
 - **v1.6.1** (2026-12-08) — `kopdes_summary` bisa difilter `provinsi`/`kabupaten`/`kecamatan` (rekap satu wilayah: total, beroperasi, total omzet + transaksi) supaya pertanyaan lanjutan per wilayah terjawab; tanpa filter tetap nasional seperti sebelumnya.
 - **v1.6.0** (2026-12-08) — +4 tool Bus (`list_bus_services`, `list_bus_koridor` + alias `bus_routes`, `get_live_buses`, `get_live_akap`): posisi live bus MitraDarat FMS via backend NUSANTARA `/api/bus/*` (BRT Nusantara 17 layanan, Teman Bus 7, KSPN 15, Perintis 32, AKAP ~1.484 bus live); koordinat sudah dikoreksi backend (lat/lon BRT & Teman Bus tertukar di API mentah).
 - **v1.5.0** (2026-12-08) — +3 tool Kopdes (`search_kopdes`, `kopdes_summary`, `kopdes_near`): 83.308 Koperasi Desa Merah Putih, SIMKOPDES snapshot 13 Agu 2026, dengan label kejujuran (titik portal = posisi desa, 1.039 titik gerai asli, 427 koordinat meragukan).
