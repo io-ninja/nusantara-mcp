@@ -38,7 +38,7 @@ Server ini mengekspos backend NUSANTARA sebagai MCP tools lewat **Streamable HTT
 | `nusantara_status` | Status backend + jumlah data + URL aplikasi. |
 | `cc_news` | Berita transportasi/logistik Command Center (23 feed), saring `kategori`/`q`. |
 | `cc_weather` | Cuaca saat ini (Open-Meteo) di satu koordinat. |
-| `cc_geoportal_layers` | Katalog 11 layer Geoportal (GeoPackage Kemenhub). |
+| `cc_geoportal_layers` | Katalog layer Geoportal (GeoPackage Kemenhub; 12 per 2026-12-09, termasuk jalur kereta api). |
 | `cc_geoportal_features` | Fitur satu layer Geoportal dalam `bbox` (atribut + titik). |
 | `cc_data_sources` | Semua sumber data Command Center (40 per 2026-12-09): poll, TTL cache, sukses terakhir; referensi/atribusi. |
 | `cc_oncall_network` | On Call · Jaringan Distribusi, snapshot publik (tanpa kontak). |
@@ -220,6 +220,8 @@ Cloudflare Tunnel "uy": `nmcp.i-o.my.id → http://localhost:8096` (lihat `cf_ad
 
 ## Riwayat versi
 
+- **v1.7.2** (2026-12-09) — deskripsi `cc_geoportal_layers` menyebut jalur
+  kereta api (layer Relka baru di djitm; 12 layer).
 - **v1.7.1** (2026-12-09) — deskripsi `cc_data_sources` tidak lagi menyebut
   jumlah sumber tetap (djitm kini 40 sumber, +VTMS Navidok).
 - **v1.7.0** (2026-12-09) — +7 tool Command Center (`cc_news`, `cc_weather`,

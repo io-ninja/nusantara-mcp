@@ -1,6 +1,9 @@
 /**
  * NUSANTARA MCP server — Streamable HTTP (stateless).
  *
+ * v1.7.2: deskripsi cc_geoportal_layers menyebut jalur kereta api (layer
+ * Relka baru di djitm, 12 layer).
+ *
  * v1.7.1: deskripsi cc_data_sources tanpa jumlah sumber tetap (djitm
  * menambah VTMS Navidok → 40 sumber).
  *
@@ -106,7 +109,7 @@ function text(obj: unknown) {
 function createMcpServer() {
   const server = new McpServer({
     name: "nusantara-mcp",
-    version: "1.7.1",
+    version: "1.7.2",
   });
 
   server.registerTool(
@@ -697,7 +700,7 @@ function createMcpServer() {
     "cc_geoportal_layers",
     {
       description:
-        "Katalog layer Geoportal Command Center (GeoPackage Kemenhub): bandara, ruang udara, alur pelayaran, pelabuhan laut/SDP, sarana bantu navigasi, stasiun kereta, terminal bus/barang/khusus, beserta jumlah fiturnya.",
+        "Katalog layer Geoportal Command Center (GeoPackage Kemenhub): bandara, ruang udara, alur pelayaran, pelabuhan laut/SDP, sarana bantu navigasi, jalur kereta api, stasiun kereta, terminal bus/barang/khusus, beserta jumlah fiturnya.",
       inputSchema: z.object({}),
     },
     async () => text(await ccGeoportalLayers()),
