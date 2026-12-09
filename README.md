@@ -220,6 +220,8 @@ Cloudflare Tunnel "uy": `nmcp.i-o.my.id → http://localhost:8096` (lihat `cf_ad
 
 ## Riwayat versi
 
+- **v1.7.3** (2026-12-09) — `GET /health` menampilkan `version` (dibaca dari
+  `package.json`, sama dengan versi handshake MCP).
 - **v1.7.2** (2026-12-09) — deskripsi `cc_geoportal_layers` menyebut jalur
   kereta api (layer Relka baru di djitm; 12 layer).
 - **v1.7.1** (2026-12-09) — deskripsi `cc_data_sources` tidak lagi menyebut

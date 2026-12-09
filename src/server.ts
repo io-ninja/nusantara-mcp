@@ -1,6 +1,9 @@
 /**
  * NUSANTARA MCP server — Streamable HTTP (stateless).
  *
+ * v1.7.3: /health menampilkan version (dibaca dari package.json, sama dengan
+ * versi handshake MCP).
+ *
  * v1.7.2: deskripsi cc_geoportal_layers menyebut jalur kereta api (layer
  * Relka baru di djitm, 12 layer).
  *
@@ -43,6 +46,7 @@
  * Dibangun dengan TypeScript SDK v2 (@modelcontextprotocol/server +
  * @modelcontextprotocol/node), mengikuti contoh resmi Streamable HTTP stateless.
  */
+import { readFileSync } from "node:fs";
 import { createServer } from "node:http";
 import { McpServer } from "@modelcontextprotocol/server";
 import {
@@ -90,6 +94,11 @@ import {
   ccWeather,
 } from "./commandcenter.js";
 
+// Satu sumber versi: package.json (selalu di ../package.json dari dist/server.js, juga di image Docker).
+const VERSION: string = JSON.parse(
+  readFileSync(new URL("../package.json", import.meta.url), "utf8"),
+).version;
+
 const PORT = process.env.PORT ? Number(process.env.PORT) : 8096;
 // Bind address. Default 127.0.0.1 (loopback only — Cloudflare Tunnel is the
 // only ingress). In Docker (bridge network) set MCP_HOST=0.0.0.0, otherwise
@@ -109,7 +118,7 @@ function text(obj: unknown) {
 function createMcpServer() {
   const server = new McpServer({
     name: "nusantara-mcp",
-    version: "1.7.2",
+    version: VERSION,
   });
 
   server.registerTool(
@@ -772,6 +781,7 @@ const httpServer = createServer(async (req, res) => {
       JSON.stringify({
         ok: true,
         mcp: "nusantara-mcp",
+        version: VERSION,
         endpoint: "/mcp",
         tools: [
           "get_ships",
