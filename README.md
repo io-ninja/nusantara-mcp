@@ -40,7 +40,7 @@ Server ini mengekspos backend NUSANTARA sebagai MCP tools lewat **Streamable HTT
 | `cc_weather` | Cuaca saat ini (Open-Meteo) di satu koordinat. |
 | `cc_geoportal_layers` | Katalog 11 layer Geoportal (GeoPackage Kemenhub). |
 | `cc_geoportal_features` | Fitur satu layer Geoportal dalam `bbox` (atribut + titik). |
-| `cc_data_sources` | 39 sumber data Command Center: poll, TTL cache, sukses terakhir; referensi/atribusi. |
+| `cc_data_sources` | Semua sumber data Command Center (40 per 2026-12-09): poll, TTL cache, sukses terakhir; referensi/atribusi. |
 | `cc_oncall_network` | On Call · Jaringan Distribusi, snapshot publik (tanpa kontak). |
 | `cc_guide` | Panduan Command Center: halaman, status, kesegaran, definisi metrik, simulasi, cara pakai fitur. |
 
@@ -220,6 +220,8 @@ Cloudflare Tunnel "uy": `nmcp.i-o.my.id → http://localhost:8096` (lihat `cf_ad
 
 ## Riwayat versi
 
+- **v1.7.1** (2026-12-09) — deskripsi `cc_data_sources` tidak lagi menyebut
+  jumlah sumber tetap (djitm kini 40 sumber, +VTMS Navidok).
 - **v1.7.0** (2026-12-09) — +7 tool Command Center (`cc_news`, `cc_weather`,
   `cc_geoportal_layers`, `cc_geoportal_features`, `cc_data_sources`,
   `cc_oncall_network`, `cc_guide`) dari API module Nusantara djitm-platform

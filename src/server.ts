@@ -1,6 +1,9 @@
 /**
  * NUSANTARA MCP server — Streamable HTTP (stateless).
  *
+ * v1.7.1: deskripsi cc_data_sources tanpa jumlah sumber tetap (djitm
+ * menambah VTMS Navidok → 40 sumber).
+ *
  * v1.7.0: +7 tool Command Center (cc_news, cc_weather, cc_geoportal_layers,
  * cc_geoportal_features, cc_data_sources, cc_oncall_network, cc_guide) —
  * data module Nusantara di djitm-platform (env NUSANTARA_CC_BASE) supaya
@@ -103,7 +106,7 @@ function text(obj: unknown) {
 function createMcpServer() {
   const server = new McpServer({
     name: "nusantara-mcp",
-    version: "1.7.0",
+    version: "1.7.1",
   });
 
   server.registerTool(
@@ -718,7 +721,7 @@ function createMcpServer() {
     "cc_data_sources",
     {
       description:
-        "Status 39 sumber data Command Center: interval polling, TTL cache, waktu sukses terakhir (null = belum/gagal), URL; tanpa q juga daftar referensi/atribusi (peta dasar, pustaka, dataset).",
+        "Status semua sumber data Command Center (kapal, pesawat, bus, cuaca, komoditas, berita, dll.): interval polling, TTL cache, waktu sukses terakhir (null = belum/gagal), URL; tanpa q juga daftar referensi/atribusi (peta dasar, pustaka, dataset).",
       inputSchema: z.object({
         q: z.string().max(60).optional().describe("Saring id/label, mis. \"kapal\", \"bus\", \"bmkg\"."),
       }),
