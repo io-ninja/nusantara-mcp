@@ -36,6 +36,22 @@ Server ini mengekspos backend NUSANTARA sebagai MCP tools lewat **Streamable HTT
 | `get_live_buses` | Posisi GPS live bus di satu koridor (BRT/Teman Bus/KSPN/Perintis), maks 50 + total. |
 | `get_live_akap` | Posisi GPS live bus AKAP se-Indonesia (bbox + filter plat/jenis opsional), maks 50 + total; tiap bus berisi `jenis`, `jenis_label`, `po` (null — FMS tidak menyediakan nama PO). |
 | `nusantara_status` | Status backend + jumlah data + URL aplikasi. |
+| `cc_news` | Berita transportasi/logistik Command Center (23 feed), saring `kategori`/`q`. |
+| `cc_weather` | Cuaca saat ini (Open-Meteo) di satu koordinat. |
+| `cc_geoportal_layers` | Katalog 11 layer Geoportal (GeoPackage Kemenhub). |
+| `cc_geoportal_features` | Fitur satu layer Geoportal dalam `bbox` (atribut + titik). |
+| `cc_data_sources` | 39 sumber data Command Center: poll, TTL cache, sukses terakhir; referensi/atribusi. |
+| `cc_oncall_network` | On Call · Jaringan Distribusi, snapshot publik (tanpa kontak). |
+| `cc_guide` | Panduan Command Center: halaman, status, kesegaran, definisi metrik, simulasi, cara pakai fitur. |
+
+## Data Command Center (`cc_*`)
+
+Tool `cc_*` membaca API publik module Nusantara di djitm-platform
+(`NUSANTARA_CC_BASE`, default `https://djitm-platform.nginovasi.id/nusantara`):
+`api/berita`, `api/weather`, `api/geoportal`, `api/sources`, `api/oncall`,
+`api/panduan`. Hanya GET tanpa kredensial, dengan cache memori 2–10 menit.
+Panggilan On Call tanpa sesi sehingga hanya menerima snapshot tamu yang sudah
+disaring server. Dipakai Asisten Nusantara (chat di Command Center).
 
 ## Trip planner (MOTIS)
 
@@ -132,7 +148,7 @@ npm start
 # → http://127.0.0.1:8096/mcp
 ```
 
-Env: `PORT` (default 8096), `MCP_HOST` (default `127.0.0.1`; isi `0.0.0.0` kalau jalan di container dengan bridge network), `NUSANTARA_API_BASE` (default `http://127.0.0.1:8094`; di luar VPS isi `https://nusantara.i-o.my.id`).
+Env: `PORT` (default 8096), `MCP_HOST` (default `127.0.0.1`; isi `0.0.0.0` kalau jalan di container dengan bridge network), `NUSANTARA_API_BASE` (default `http://127.0.0.1:8094`; di luar VPS isi `https://nusantara.i-o.my.id`), `NUSANTARA_CC_BASE` (default `https://djitm-platform.nginovasi.id/nusantara`).
 
 Trip planner (MOTIS): `MOTIS_API_BASE` (default `https://gtmt.nginovasi.id`), `MOTIS_USER`, `MOTIS_PASS`. Kredensial **hanya** di file `.env` di server (mode 600, dibaca service systemd lewat `EnvironmentFile`, dan di compose lewat `${MOTIS_USER}` dari `.env` host) — jangan pernah tulis di repo, di compose, atau di chat.
 
@@ -204,6 +220,10 @@ Cloudflare Tunnel "uy": `nmcp.i-o.my.id → http://localhost:8096` (lihat `cf_ad
 
 ## Riwayat versi
 
+- **v1.7.0** (2026-12-09) — +7 tool Command Center (`cc_news`, `cc_weather`,
+  `cc_geoportal_layers`, `cc_geoportal_features`, `cc_data_sources`,
+  `cc_oncall_network`, `cc_guide`) dari API module Nusantara djitm-platform
+  (env `NUSANTARA_CC_BASE`). Total 33 tool.
 - **v1.6.3** (2026-12-08) — `get_live_akap` (dan bus live lain) kini
   mengembalikan `jenis` + `jenis_label` bahasa sederhana (AKAP =
   angkutan penumpang antarkota antarprovinsi; Barang = angkutan barang

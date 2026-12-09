@@ -25,6 +25,8 @@ services:
       PORT: "8096"
       MCP_HOST: "0.0.0.0"
       NUSANTARA_API_BASE: "http://127.0.0.1:8094"
+      # Data module Command Center (tool cc_*)
+      NUSANTARA_CC_BASE: "${NUSANTARA_CC_BASE:-https://djitm-platform.nginovasi.id/nusantara}"
       # Trip planner (MOTIS) — isi dari .env di samping compose / shell host.
       # Jangan tulis kredensial langsung di file ini.
       MOTIS_API_BASE: "${MOTIS_API_BASE:-https://gtmt.nginovasi.id}"

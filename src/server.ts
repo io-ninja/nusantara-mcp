@@ -1,6 +1,11 @@
 /**
  * NUSANTARA MCP server — Streamable HTTP (stateless).
  *
+ * v1.7.0: +7 tool Command Center (cc_news, cc_weather, cc_geoportal_layers,
+ * cc_geoportal_features, cc_data_sources, cc_oncall_network, cc_guide) —
+ * data module Nusantara di djitm-platform (env NUSANTARA_CC_BASE) supaya
+ * Asisten Nusantara bisa menjawab isi Command Center, bukan hanya feed live.
+ *
  * v1.6.3: get_live_akap mengembalikan jenis/jenis_label/po per bus
  * (po null — FMS tidak menyediakan nama PO/perusahaan).
  *
@@ -26,7 +31,8 @@
  *   → http://127.0.0.1:8096/mcp  (endpoint MCP; GET /health untuk cek hidup)
  *
  * Env:
- *   PORT (default 8096), NUSANTARA_API_BASE (default http://127.0.0.1:8094)
+ *   PORT (default 8096), NUSANTARA_API_BASE (default http://127.0.0.1:8094),
+ *   NUSANTARA_CC_BASE (default https://djitm-platform.nginovasi.id/nusantara)
  *
  * Dibangun dengan TypeScript SDK v2 (@modelcontextprotocol/server +
  * @modelcontextprotocol/node), mengikuti contoh resmi Streamable HTTP stateless.
@@ -68,6 +74,15 @@ import {
   listBusKoridor,
   listBusServices,
 } from "./bus.js";
+import {
+  ccDataSources,
+  ccGeoportalFeatures,
+  ccGeoportalLayers,
+  ccGuide,
+  ccNews,
+  ccOncall,
+  ccWeather,
+} from "./commandcenter.js";
 
 const PORT = process.env.PORT ? Number(process.env.PORT) : 8096;
 // Bind address. Default 127.0.0.1 (loopback only — Cloudflare Tunnel is the
@@ -88,7 +103,7 @@ function text(obj: unknown) {
 function createMcpServer() {
   const server = new McpServer({
     name: "nusantara-mcp",
-    version: "1.6.3",
+    version: "1.7.0",
   });
 
   server.registerTool(
@@ -644,6 +659,95 @@ function createMcpServer() {
     },
   );
 
+  // ---- Command Center (djitm-platform /nusantara/api/*) ----
+  server.registerTool(
+    "cc_news",
+    {
+      description:
+        "Berita transportasi/logistik dari Nusantara Command Center (23 feed: RSS resmi Kemenhub/BMKG, media, Google News). Saring per kategori atau kata kunci. Kembalikan judul, sumber, waktu terbit, ringkasan, link.",
+      inputSchema: z.object({
+        kategori: z
+          .enum(["laut", "udara", "kereta", "darat", "perkotaan", "logistik", "multimoda", "kebijakan", "pangan", "cuaca", "keselamatan"])
+          .optional()
+          .describe("Kategori berita."),
+        q: z.string().max(80).optional().describe("Kata kunci di judul/ringkasan."),
+        limit: z.number().int().min(1).max(30).optional().describe("Default 10."),
+      }),
+    },
+    async (a) => text(await ccNews(a)),
+  );
+
+  server.registerTool(
+    "cc_weather",
+    {
+      description:
+        "Cuaca saat ini (model Open-Meteo, bukan peringatan resmi BMKG) di satu koordinat: kondisi, suhu, kelembapan, hujan, angin. Untuk nama tempat, cari koordinatnya dulu (mis. geocode_place, get_ports, get_airports).",
+      inputSchema: z.object({
+        lat: z.number().min(-15).max(10),
+        lon: z.number().min(90).max(145),
+      }),
+    },
+    async ({ lat, lon }) => text(await ccWeather(lat, lon)),
+  );
+
+  server.registerTool(
+    "cc_geoportal_layers",
+    {
+      description:
+        "Katalog layer Geoportal Command Center (GeoPackage Kemenhub): bandara, ruang udara, alur pelayaran, pelabuhan laut/SDP, sarana bantu navigasi, stasiun kereta, terminal bus/barang/khusus, beserta jumlah fiturnya.",
+      inputSchema: z.object({}),
+    },
+    async () => text(await ccGeoportalLayers()),
+  );
+
+  server.registerTool(
+    "cc_geoportal_features",
+    {
+      description:
+        "Fitur satu layer Geoportal di dalam bbox: jumlah + atribut (nama, kode, wilayah, operator, status) + koordinat titik. Layer boleh id atau sebagian nama (mis. \"pelabuhan laut\", \"terminal bus\").",
+      inputSchema: z.object({
+        layer: z.string().min(2).describe("Id layer atau sebagian namanya."),
+        bbox: z.string().describe(BBOX_DESC + " Batasi ke wilayah yang ditanya; area luas bisa terpotong."),
+        limit: z.number().int().min(1).max(50).optional().describe("Default 20."),
+      }),
+    },
+    async ({ layer, bbox, limit }) => text(await ccGeoportalFeatures(layer, parseBbox(bbox), limit ?? 20)),
+  );
+
+  server.registerTool(
+    "cc_data_sources",
+    {
+      description:
+        "Status 39 sumber data Command Center: interval polling, TTL cache, waktu sukses terakhir (null = belum/gagal), URL; tanpa q juga daftar referensi/atribusi (peta dasar, pustaka, dataset).",
+      inputSchema: z.object({
+        q: z.string().max(60).optional().describe("Saring id/label, mis. \"kapal\", \"bus\", \"bmkg\"."),
+      }),
+    },
+    async ({ q }) => text(await ccDataSources(q)),
+  );
+
+  server.registerTool(
+    "cc_oncall_network",
+    {
+      description:
+        "On Call · Jaringan Distribusi (snapshot publik): jumlah dan daftar titik komoditas, permintaan angkutan, armada/kapal yang ditawarkan, serta pilihan tipe titik/kapal. Kontak tidak pernah ikut.",
+      inputSchema: z.object({}),
+    },
+    async () => text(await ccOncall()),
+  );
+
+  server.registerTool(
+    "cc_guide",
+    {
+      description:
+        "Panduan Command Center: halaman, moda, status kendaraan, aturan kesegaran data + ambang per moda, definisi metrik KPI, kategori komoditas, arti data simulasi, sumber nyata, dan cara memakai fitur (pencarian, filter, layer, radius, kartu_detail, playback, tiga_d, cuaca, geoportal, pratinjau_peran, tema, chat).",
+      inputSchema: z.object({
+        topik: z.string().max(40).optional().describe("Kunci topik, mis. \"metrik\", \"kesegaran\", \"playback\". Kosong = semua."),
+      }),
+    },
+    async ({ topik }) => text(await ccGuide(topik)),
+  );
+
   return server;
 }
 
@@ -690,6 +794,13 @@ const httpServer = createServer(async (req, res) => {
           "get_live_buses",
           "get_live_akap",
           "nusantara_status",
+          "cc_news",
+          "cc_weather",
+          "cc_geoportal_layers",
+          "cc_geoportal_features",
+          "cc_data_sources",
+          "cc_oncall_network",
+          "cc_guide",
         ],
       }),
     );
