@@ -17,8 +17,18 @@ use std::sync::Arc;
 pub const PUBLIC_URL: &str = "https://nmcp.i-o.my.id/mcp";
 
 /// Skema tool hasil `tools/list` server TS (sumber kebenaran deskripsi + inputSchema).
-static TOOLS: Lazy<Vec<Value>> =
-    Lazy::new(|| serde_json::from_str(include_str!("../tools.json")).expect("tools.json valid"));
+/// Tool komoditas & Kopdes disembunyikan sejak v2.3.0 (tidak dipakai lagi): tidak muncul di
+/// `tools/list` dan ditolak saat dipanggil. Kode dan skemanya tetap; hapus nama dari daftar ini
+/// (dan kembalikan ke `HEALTH_TOOLS` di main.rs) untuk memunculkannya lagi.
+pub const HIDDEN: [&str; 9] = [
+    "search_food_prices", "search_minerals", "search_fishing_ports", "search_commodity_datasets",
+    "commodity_polygons", "commodity_summary", "search_kopdes", "kopdes_summary", "kopdes_near",
+];
+
+static TOOLS: Lazy<Vec<Value>> = Lazy::new(|| {
+    let all: Vec<Value> = serde_json::from_str(include_str!("../tools.json")).expect("tools.json valid");
+    all.into_iter().filter(|t| !HIDDEN.contains(&t["name"].as_str().unwrap_or(""))).collect()
+});
 
 static TOOL_LIST: Lazy<Vec<Tool>> = Lazy::new(|| {
     TOOLS
@@ -290,4 +300,17 @@ async fn dispatch(name: &str, a: &Obj) -> JsResult<Value> {
         }
         _ => unreachable!("tool {name} ada di tools.json tapi tidak ditangani"),
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{HIDDEN, TOOLS};
+
+    #[test]
+    fn tool_tersembunyi_tidak_terdaftar() {
+        let names: Vec<&str> = TOOLS.iter().filter_map(|t| t["name"].as_str()).collect();
+        assert_eq!(names.len(), 26);
+        assert!(HIDDEN.iter().all(|h| !names.contains(h)));
+        assert!(names.contains(&"plan_trip") && names.contains(&"mudik_titik"));
+    }
 }

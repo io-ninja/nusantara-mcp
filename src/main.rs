@@ -54,11 +54,10 @@ const VERSION: &str = env!("CARGO_PKG_VERSION");
 /// Cloudflare Tunnel + localhost.
 const ALLOWED_HOSTNAMES: [&str; 3] = ["nmcp.i-o.my.id", "localhost", "127.0.0.1"];
 
-const HEALTH_TOOLS: [&str; 35] = [
+// tanpa tool komoditas & Kopdes yang disembunyikan (server::HIDDEN)
+const HEALTH_TOOLS: [&str; 26] = [
     "get_ships", "get_planes", "get_ports", "get_airports", "search_trains", "get_train", "plan_trip",
-    "geocode_place", "search_food_prices", "search_minerals", "search_fishing_ports",
-    "search_commodity_datasets", "commodity_polygons", "commodity_summary", "search_kopdes",
-    "kopdes_summary", "kopdes_near", "get_live_trains", "get_live_train", "nearest_transit",
+    "geocode_place", "get_live_trains", "get_live_train", "nearest_transit",
     "list_bus_services", "list_bus_koridor", "bus_routes", "get_live_buses", "get_live_akap",
     "nusantara_status", "cc_news", "cc_weather", "cc_geoportal_layers", "cc_geoportal_features",
     "cc_data_sources", "cc_oncall_network", "cc_guide", "mudik_jalur", "mudik_titik",

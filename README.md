@@ -9,6 +9,12 @@ Server ini mengekspos backend NUSANTARA sebagai MCP tools lewat **Streamable HTT
 
 ## Tools
 
+Tool komoditas dan Kopdes (9, dicoret di bawah) disembunyikan sejak v2.3.0
+karena tidak dipakai lagi: tidak muncul di `tools/list` dan ditolak saat
+dipanggil. Kodenya tetap; aktifkan lagi dengan menghapus namanya dari
+`HIDDEN` di `src/server.rs` dan menambahkannya ke `HEALTH_TOOLS` di
+`src/main.rs`. Tool aktif: 26.
+
 | Tool | Fungsi |
 |---|---|
 | `get_ships` | Kapal di suatu area (`bbox` "S,W,N,E", `zoom` opsional). AIS gabungan: MarineTraffic + Open Waters + PELNI. Maks 50 kapal + total. |
@@ -19,15 +25,15 @@ Server ini mengekspos backend NUSANTARA sebagai MCP tools lewat **Streamable HTT
 | `get_train` | Detail satu kereta berdasarkan kode (mis. `"KA 10"`). |
 | `plan_trip` | Rencanakan perjalanan antar-moda (jalan, bus, kereta, pesawat) lewat MOTIS: dari nama tempat/koordinat ke nama tempat/koordinat, kembalikan daftar perjalanan + yang tercepat dan yang transitnya paling sedikit. |
 | `geocode_place` | Cari tempat berdasarkan nama (stasiun, halte, alamat, landmark). |
-| `search_food_prices` | Harga pangan di 223 pasar (WFP; data terakhir 2026-11-15). Cari per pasar/provinsi, per komoditas, atau pasar terdekat. |
-| `search_minerals` | Titik mineral logam (2.509, BIG). Cari per jenis mineral/lokasi. |
-| `search_fishing_ports` | Pelabuhan perikanan (538, BIG). Cari per nama/jenis/status. |
-| `search_commodity_datasets` | Katalog 79 dataset komoditas berkoordinat + link sumber. |
-| `commodity_polygons` | Poligon komoditas live dari ArcGIS (sawit, PITTI, IUP tambang, budidaya, sawah) per area. |
-| `commodity_summary` | Ringkasan komoditas satu tempat: semua layer + titik dalam radius (disaring jarak, bukan nama). |
-| `search_kopdes` | Cari Koperasi Desa Merah Putih (83.308 titik) per nama/desa/kecamatan/kabupaten/provinsi; bisa disaring provinsi, hanya titik gerai asli, atau omzet minimum. |
-| `kopdes_summary` | Rekap Kopdes: tanpa parameter = nasional (total, 38 provinsi, titik gerai vs posisi desa, total omzet + transaksi, koordinat meragukan, 10 provinsi terbanyak); isi `kabupaten`/`kecamatan`/`provinsi` untuk rekap satu wilayah (total, beroperasi, total omzet + transaksi). |
-| `kopdes_near` | Kopdes terdekat dari koordinat (haversine, default radius 25 km). |
+| ~~`search_food_prices`~~ | **Disembunyikan sejak v2.3.0.** Harga pangan di 223 pasar (WFP; data terakhir 2026-11-15). Cari per pasar/provinsi, per komoditas, atau pasar terdekat. |
+| ~~`search_minerals`~~ | **Disembunyikan sejak v2.3.0.** Titik mineral logam (2.509, BIG). Cari per jenis mineral/lokasi. |
+| ~~`search_fishing_ports`~~ | **Disembunyikan sejak v2.3.0.** Pelabuhan perikanan (538, BIG). Cari per nama/jenis/status. |
+| ~~`search_commodity_datasets`~~ | **Disembunyikan sejak v2.3.0.** Katalog 79 dataset komoditas berkoordinat + link sumber. |
+| ~~`commodity_polygons`~~ | **Disembunyikan sejak v2.3.0.** Poligon komoditas live dari ArcGIS (sawit, PITTI, IUP tambang, budidaya, sawah) per area. |
+| ~~`commodity_summary`~~ | **Disembunyikan sejak v2.3.0.** Ringkasan komoditas satu tempat: semua layer + titik dalam radius (disaring jarak, bukan nama). |
+| ~~`search_kopdes`~~ | **Disembunyikan sejak v2.3.0.** Cari Koperasi Desa Merah Putih (83.308 titik) per nama/desa/kecamatan/kabupaten/provinsi; bisa disaring provinsi, hanya titik gerai asli, atau omzet minimum. |
+| ~~`kopdes_summary`~~ | **Disembunyikan sejak v2.3.0.** Rekap Kopdes: tanpa parameter = nasional (total, 38 provinsi, titik gerai vs posisi desa, total omzet + transaksi, koordinat meragukan, 10 provinsi terbanyak); isi `kabupaten`/`kecamatan`/`provinsi` untuk rekap satu wilayah (total, beroperasi, total omzet + transaksi). |
+| ~~`kopdes_near`~~ | **Disembunyikan sejak v2.3.0.** Kopdes terdekat dari koordinat (haversine, default radius 25 km). |
 | `get_live_trains` | Posisi GPS live kereta yang sedang melaporkan lokasi (168Railway). |
 | `get_live_train` | Posisi GPS live satu kereta berdasarkan kode. |
 | `nearest_transit` | Moda & transit terdekat di satu tempat: stasiun, halte MOTIS per moda, pelabuhan, bandara + kendaraan live di sekitar. |
@@ -116,7 +122,7 @@ jadi `fares` selalu null. Perjalanan diurutkan berdasarkan tercepat dan
 transit tersedikit; harga ditandai belum ada datanya. Kalau GTFS Fares diisi,
 `withFares=true` sudah dikirim dan harga akan muncul otomatis.
 
-## Data komoditas
+## Data komoditas (disembunyikan sejak v2.3.0)
 
 - **Harga pasar:** 223 pasar WFP via HDX — harga per komoditas (beras,
   telur, gula, minyak, baput, bamer, cabai, rawit) + tanggal; terakhir
@@ -129,7 +135,7 @@ transit tersedikit; harga ditandai belum ada datanya. Kalau GTFS Fares diisi,
   bbox (`data/poly-layers.json`); yang dikembalikan jumlah di area + sampel
   atribut (bukan semua poligon).
 
-## Data Kopdes (Koperasi Desa Merah Putih)
+## Data Kopdes (Koperasi Desa Merah Putih) (disembunyikan sejak v2.3.0)
 
 - **83.308 titik se-Indonesia, 38 provinsi** — SIMKOPDES snapshot 13 Agustus
   2026 via mirror publik danylaksono kopdes-report (CC-BY-4.0), diperkaya
@@ -270,6 +276,8 @@ Cloudflare Tunnel "uy": `nmcp.i-o.my.id → http://localhost:8096` (lihat `cf_ad
 
 ## Riwayat versi
 
+- **v2.3.0** (2026-12-12) — 9 tool komoditas dan Kopdes disembunyikan
+  (`server::HIDDEN`), kode dan data tetap ada. Tool aktif 35 → 26.
 - **v2.2.0** (2026-12-12) — `plan_trip` memberi `rute_id` per perjalanan
   + endpoint `GET /rute/{id}` (GeoJSON garis rute, 2 jam) untuk peta
   `/mudik` djitm. `decode_polyline` pindah ke `geo.rs` dengan presisi.
