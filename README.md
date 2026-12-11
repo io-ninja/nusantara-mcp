@@ -43,15 +43,47 @@ Server ini mengekspos backend NUSANTARA sebagai MCP tools lewat **Streamable HTT
 | `cc_data_sources` | Semua sumber data Command Center (40 per 2026-12-09): poll, TTL cache, sukses terakhir; referensi/atribusi. |
 | `cc_oncall_network` | On Call · Jaringan Distribusi, snapshot publik (tanpa kontak). |
 | `cc_guide` | Panduan Command Center: halaman, status, kesegaran, definisi metrik, simulasi, cara pakai fitur. |
+| `mudik_jalur` | Jalur mudik Pantau Mudik (Pantura, Pansela, Barat, Tol Trans Jawa): asal-tujuan, waktu tempuh, jarak, titik awal/akhir, bbox garis, jumlah titik layanan per kategori. |
+| `mudik_titik` | Titik layanan mudik (posko, rest area, terminal, bengkel siaga, rawan kecelakaan, buffer zone, SPBU, SPKLU): rekap per kategori/jalur, atau cari per nama, kategori, jalur, terdekat dari koordinat. |
 
 ## Data Command Center (`cc_*`)
 
 Tool `cc_*` membaca API publik module Nusantara di djitm-platform
 (`NUSANTARA_CC_BASE`, default `https://djitm-platform.nginovasi.id/nusantara`):
 `api/berita`, `api/weather`, `api/geoportal`, `api/sources`, `api/oncall`,
-`api/panduan`. Hanya GET tanpa kredensial, dengan cache memori 2–10 menit.
-Panggilan On Call tanpa sesi sehingga hanya menerima snapshot tamu yang sudah
-disaring server. Dipakai Asisten Nusantara (chat di Command Center).
+`api/panduan`. Hanya GET tanpa kredensial akun, dengan cache memori 2–10 menit.
+Panggilan On Call tanpa sesi login sehingga hanya menerima snapshot tamu yang
+sudah disaring server. Dipakai Asisten Nusantara (chat di Command Center).
+
+**Cookie sesi peta.** Sejak 11 Des 2026 endpoint data djitm (semua di atas
+kecuali On Call) menolak request tanpa cookie `nc_sesi` (401). nmcp
+mengambilnya seperti browser: `GET {base}/api/sesi` (204 + Set-Cookie,
+berlaku 30 menit), disimpan per base, dipakai ulang, diperbarui dari
+Set-Cookie respons, dan diambil ulang sekali saat 401 (`src/djitm.rs`).
+Request server ke server tanpa header `Origin`/`Sec-Fetch-Site` lolos cek
+same-origin djitm. `api/sesi` dibatasi 30/menit/IP; satu cookie dipakai
+bersama semua panggilan per base, jadi nmcp memintanya paling sering sekitar
+3 kali per jam per base.
+
+## Pantau Mudik (`mudik_*`)
+
+Tool `mudik_*` membaca API halaman `/mudik` djitm-platform
+(`NUSANTARA_MUDIK_BASE`, default `https://djitm-platform.nginovasi.id/mudik`):
+`api/jalur` dan `api/titik`, data Mitrashare Ditjen Perhubungan Darat
+(Kemenhub), lewat cookie sesi peta yang sama. Cache memori: jalur 30 menit,
+titik 10 menit (titik ±4 MB, 6,3 rb titik per 11 Des 2026).
+
+- `mudik_jalur`: hanya jalur yang punya garis (4 per 11 Des 2026). Polyline
+  tidak dikirim; diganti titik awal/akhir dan `bbox` garis, yang bisa
+  langsung dipakai `get_live_akap` untuk bus di sepanjang jalur.
+- `mudik_titik`: tanpa parameter = rekap per kategori dan per jalur
+  (termasuk jalur tanpa garis seperti Trans Sumatra). Dengan filter = daftar
+  maks 50, terdekat dulu bila `lat`/`lon` diisi. Isian kosong upstream
+  (`-`) dibuang, alamat dirapikan, titik kembar (nama, kategori, koordinat
+  sama) digabung.
+- Bila Mitrashare belum tersedia, tool menjawab `tersedia: false`, bukan error.
+- Statistik dan Alert `/mudik` khusus petugas internal (sesi staf djitm),
+  tidak diambil nmcp.
 
 ## Trip planner (MOTIS)
 
@@ -147,7 +179,7 @@ target/release/nusantara-mcp   # jalankan dari root repo supaya folder data/ dit
 # → http://127.0.0.1:8096/mcp
 ```
 
-Env: `PORT` (default 8096), `MCP_HOST` (default `127.0.0.1`; isi `0.0.0.0` kalau jalan di container dengan bridge network), `NUSANTARA_API_BASE` (default `http://127.0.0.1:8094`; di luar VPS isi `https://nusantara.i-o.my.id`), `NUSANTARA_CC_BASE` (default `https://djitm-platform.nginovasi.id/nusantara`).
+Env: `PORT` (default 8096), `MCP_HOST` (default `127.0.0.1`; isi `0.0.0.0` kalau jalan di container dengan bridge network), `NUSANTARA_API_BASE` (default `http://127.0.0.1:8094`; di luar VPS isi `https://nusantara.i-o.my.id`), `NUSANTARA_CC_BASE` (default `https://djitm-platform.nginovasi.id/nusantara`), `NUSANTARA_MUDIK_BASE` (default `https://djitm-platform.nginovasi.id/mudik`).
 
 Trip planner (MOTIS): `MOTIS_API_BASE` (default `https://gtmt.nginovasi.id`), `MOTIS_USER`, `MOTIS_PASS`. Kredensial **hanya** di file `.env` di server (mode 600, dibaca service systemd lewat `EnvironmentFile`, dan di compose lewat `${MOTIS_USER}` dari `.env` host) — jangan pernah tulis di repo, di compose, atau di chat.
 
@@ -228,6 +260,11 @@ Cloudflare Tunnel "uy": `nmcp.i-o.my.id → http://localhost:8096` (lihat `cf_ad
 
 ## Riwayat versi
 
+- **v2.1.0** (2026-12-12) — +2 tool Pantau Mudik (`mudik_jalur`,
+  `mudik_titik`) dari `/mudik` djitm (env `NUSANTARA_MUDIK_BASE`). Tool
+  `cc_*` memakai cookie sesi peta djitm (`nc_sesi`, `src/djitm.rs`):
+  sejak proteksi endpoint djitm 11 Des 2026, v2.0.0 mendapat 401 untuk
+  berita, cuaca, Geoportal, sumber data, dan panduan. Total 35 tool.
 - **v2.0.0** (2026-12-11) — rewrite ke Rust (`rmcp`). 33 tool dengan keluaran
   sama persis dengan v1.7.3 (94 kasus uji, 0 beda); memori ~2x lebih hemat dan
   pencarian Kopdes jauh lebih cepat. Kode TypeScript dihapus.

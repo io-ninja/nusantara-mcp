@@ -1,19 +1,17 @@
 //! Data module Nusantara Command Center (djitm-platform) yang belum ada di
 //! backend NUSANTARA: berita, cuaca, Geoportal, status sumber data, On Call
 //! versi tamu, dan panduan fitur/metrik. Hanya GET ke endpoint publik
-//! `${NUSANTARA_CC_BASE}/api/*`; tanpa kredensial, jadi On Call yang diterima
-//! adalah snapshot tamu yang sudah disaring server (tanpa nomor HP).
+//! `${NUSANTARA_CC_BASE}/api/*` dengan cookie sesi peta tamu (`djitm`); tanpa
+//! kredensial akun, jadi On Call yang diterima adalah snapshot tamu yang sudah
+//! disaring server (tanpa nomor HP).
 //!
 //! Env: NUSANTARA_CC_BASE (default https://djitm-platform.nginovasi.id/nusantara).
 
-use crate::http;
+use crate::djitm;
 use crate::js::{self, get, nn, put, s, JsResult, Obj};
 use crate::nusantara::{bbox_str, Bbox};
 use once_cell::sync::Lazy;
 use serde_json::{json, Value};
-use std::collections::HashMap;
-use std::sync::Mutex;
-use std::time::{Duration, Instant};
 
 pub static CC_BASE: Lazy<String> = Lazy::new(|| {
     std::env::var("NUSANTARA_CC_BASE")
@@ -22,31 +20,11 @@ pub static CC_BASE: Lazy<String> = Lazy::new(|| {
         .to_string()
 });
 
-static CACHE: Lazy<Mutex<HashMap<String, (Instant, Value)>>> = Lazy::new(|| Mutex::new(HashMap::new()));
-
 const MIN: u64 = 60;
 
+/// GET `${NUSANTARA_CC_BASE}{pathname}` lewat cookie sesi peta + cache (lihat `djitm`).
 async fn cc_get(pathname: &str, ttl_secs: u64) -> JsResult<Value> {
-    if let Some((at, data)) = CACHE.lock().unwrap().get(pathname) {
-        if at.elapsed() < Duration::from_secs(ttl_secs) {
-            return Ok(data.clone());
-        }
-    }
-    let url = format!("{}{}", *CC_BASE, pathname);
-    let headers = [
-        ("user-agent", "nusantara-mcp/1.7".to_string()),
-        ("x-requested-with", "XMLHttpRequest".to_string()),
-    ];
-    let mut data = http::get_json(&url, &headers, 30000, |st| format!("command center {st} untuk {pathname}")).await?;
-    if let Some(o) = data.as_object_mut() {
-        o.shift_remove("csrf"); // token sesi tamu milik nmcp, tidak berguna bagi agent
-    }
-    let mut cache = CACHE.lock().unwrap();
-    if cache.len() > 300 {
-        cache.clear();
-    }
-    cache.insert(pathname.to_string(), (Instant::now(), data.clone()));
-    Ok(data)
+    djitm::get(&CC_BASE, pathname, ttl_secs, "command center").await
 }
 
 /// `(arr ?? []).includes(x)` — array: kesamaan ketat; string: substring.

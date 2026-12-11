@@ -27,6 +27,8 @@ services:
       NUSANTARA_API_BASE: "http://127.0.0.1:8094"
       # Data module Command Center (tool cc_*)
       NUSANTARA_CC_BASE: "${NUSANTARA_CC_BASE:-https://djitm-platform.nginovasi.id/nusantara}"
+      # Pantau Mudik (tool mudik_*)
+      NUSANTARA_MUDIK_BASE: "${NUSANTARA_MUDIK_BASE:-https://djitm-platform.nginovasi.id/mudik}"
       # Trip planner (MOTIS) — isi dari .env di samping compose / shell host.
       # Jangan tulis kredensial langsung di file ini.
       MOTIS_API_BASE: "${MOTIS_API_BASE:-https://gtmt.nginovasi.id}"

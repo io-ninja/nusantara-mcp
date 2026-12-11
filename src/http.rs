@@ -33,7 +33,40 @@ pub async fn get_json(
         return Err(JsError::new(on_status(status.as_u16())));
     }
     let body = res.bytes().await.map_err(net_err)?;
-    let body = body.strip_prefix(b"\xEF\xBB\xBF").unwrap_or(&body);
+    parse_json(&body)
+}
+
+/// Respons mentah: status, semua header `Set-Cookie`, dan body (tanpa cek status).
+pub struct Raw {
+    pub status: u16,
+    pub set_cookies: Vec<String>,
+    pub body: Vec<u8>,
+}
+
+/// GET tanpa menolak status non-2xx; dipakai endpoint djitm yang butuh cookie sesi.
+pub async fn get_raw(url: &str, headers: &[(&str, String)], timeout_ms: u64) -> JsResult<Raw> {
+    let mut req = CLIENT
+        .get(url)
+        .timeout(Duration::from_millis(timeout_ms))
+        .header("accept", "*/*");
+    for (k, v) in headers {
+        req = req.header(*k, v);
+    }
+    let res = req.send().await.map_err(net_err)?;
+    let status = res.status().as_u16();
+    let set_cookies = res
+        .headers()
+        .get_all("set-cookie")
+        .iter()
+        .filter_map(|v| v.to_str().ok().map(str::to_string))
+        .collect();
+    let body = res.bytes().await.map_err(net_err)?.to_vec();
+    Ok(Raw { status, set_cookies, body })
+}
+
+/// Parse body JSON (BOM UTF-8 di depan diabaikan).
+pub fn parse_json(body: &[u8]) -> JsResult<Value> {
+    let body = body.strip_prefix(b"\xEF\xBB\xBF").unwrap_or(body);
     serde_json::from_slice(body).map_err(|e| JsError {
         name: "SyntaxError",
         message: format!("Unexpected token in JSON ({e})"),

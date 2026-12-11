@@ -3,7 +3,7 @@
 //! blok teks `JSON.stringify(obj, null, 2)`; error tool menjadi `isError`.
 
 use crate::js::{self, get, put, JsResult, Obj};
-use crate::{bus, commandcenter as cc, commodity, kopdes, livetrains, motis, nusantara, validate};
+use crate::{bus, commandcenter as cc, commodity, kopdes, livetrains, motis, mudik, nusantara, validate};
 use once_cell::sync::Lazy;
 use rmcp::model::{
     CallToolRequestParams, CallToolResponse, CallToolResult, ContentBlock, Implementation, ListToolsResult,
@@ -275,6 +275,19 @@ async fn dispatch(name: &str, a: &Obj) -> JsResult<Value> {
         "cc_data_sources" => cc::cc_data_sources(st(a, "q")).await?,
         "cc_oncall_network" => cc::cc_oncall().await?,
         "cc_guide" => cc::cc_guide(st(a, "topik")).await?,
+        "mudik_jalur" => mudik::mudik_jalur(st(a, "q")).await?,
+        "mudik_titik" => {
+            mudik::mudik_titik(&mudik::TitikOpts {
+                q: st(a, "q"),
+                kategori: st(a, "kategori"),
+                jalur: st(a, "jalur"),
+                lat: nm(a, "lat"),
+                lon: nm(a, "lon"),
+                radius_km: nm(a, "radius_km"),
+                limit: nm(a, "limit").unwrap_or(20.0),
+            })
+            .await?
+        }
         _ => unreachable!("tool {name} ada di tools.json tapi tidak ditangani"),
     })
 }

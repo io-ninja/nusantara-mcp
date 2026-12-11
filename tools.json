@@ -762,5 +762,69 @@
     }
    }
   }
+ },
+ {
+  "name": "mudik_jalur",
+  "description": "Jalur mudik Pantau Mudik (Kemenhub/Ditjen Hubdat, Mitrashare): nama, kelas (Pantura, Pansela, Barat, Tol Trans Jawa), kota asal-tujuan, waktu tempuh, jarak, titik awal/akhir, bbox garis, dan jumlah titik layanan per kategori di jalur itu.",
+  "inputSchema": {
+   "type": "object",
+   "$schema": "https://json-schema.org/draft/2020-12/schema",
+   "properties": {
+    "q": {
+     "description": "Saring nama/kelas/kota asal/tujuan (sebagian, tidak peka huruf), mis. \"pantura\", \"surabaya\". Kosong = semua jalur.",
+     "type": "string",
+     "maxLength": 60
+    }
+   }
+  }
+ },
+ {
+  "name": "mudik_titik",
+  "description": "Titik layanan mudik di peta Pantau Mudik (Kemenhub/Ditjen Hubdat, Mitrashare): Posko Mudik, Rest Area, Terminal, Bengkel Siaga, Lokasi Rawan Kecelakaan, Buffer Zone, SPBU, SPKLU. Tanpa parameter = rekap jumlah per kategori dan per jalur. Dengan q/kategori/jalur/lat-lon = daftar titik (nama, kategori, jalur, alamat, jam operasional, telepon, fasilitas, koordinat; terdekat dulu bila lat/lon diisi), maks 50.",
+  "inputSchema": {
+   "type": "object",
+   "$schema": "https://json-schema.org/draft/2020-12/schema",
+   "properties": {
+    "q": {
+     "description": "Cari nama atau alamat titik (sebagian, tidak peka huruf), mis. \"Gentong\", \"Cikampek\".",
+     "type": "string",
+     "maxLength": 80
+    },
+    "kategori": {
+     "description": "Saring kategori (sebagian), mis. \"posko\", \"rest area\", \"bengkel\", \"rawan\", \"terminal\", \"spbu\", \"spklu\", \"buffer\".",
+     "type": "string",
+     "maxLength": 60
+    },
+    "jalur": {
+     "description": "Saring jalur (sebagian), mis. \"Pantura\", \"Pansela\", \"Tol Trans Jawa\", \"Trans Sumatra\", \"Tanpa jalur\".",
+     "type": "string",
+     "maxLength": 60
+    },
+    "lat": {
+     "description": "Lintang pusat pencarian terdekat (isi bersama lon).",
+     "type": "number",
+     "minimum": -15,
+     "maximum": 10
+    },
+    "lon": {
+     "description": "Bujur pusat pencarian terdekat (isi bersama lat).",
+     "type": "number",
+     "minimum": 90,
+     "maximum": 145
+    },
+    "radius_km": {
+     "description": "Radius dari lat/lon dalam km (default 25).",
+     "type": "number",
+     "minimum": 1,
+     "maximum": 300
+    },
+    "limit": {
+     "description": "Maks titik (default 20).",
+     "type": "integer",
+     "minimum": 1,
+     "maximum": 50
+    }
+   }
+  }
  }
 ]
