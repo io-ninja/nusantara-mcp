@@ -996,13 +996,14 @@ dependencies = [
 
 [[package]]
 name = "nusantara-mcp"
-version = "2.1.0"
+version = "2.2.0"
 dependencies = [
  "axum",
  "base64",
  "chrono",
  "flate2",
  "futures-util",
+ "getrandom 0.4.4",
  "indexmap",
  "libm",
  "once_cell",

@@ -16,6 +16,8 @@
 //!   NUSANTARA_API_BASE (default http://127.0.0.1:8094),
 //!   NUSANTARA_CC_BASE (default https://djitm-platform.nginovasi.id/nusantara),
 //!   NUSANTARA_MUDIK_BASE (default https://djitm-platform.nginovasi.id/mudik),
+//!
+//! GET /rute/{id}: GeoJSON rute plan_trip (rute_id, 2 jam) untuk peta djitm.
 //!   MOTIS_API_BASE, MOTIS_USER, MOTIS_PASS.
 
 mod bus;
@@ -31,6 +33,7 @@ mod livetrains;
 mod motis;
 mod mudik;
 mod nusantara;
+mod rute;
 mod server;
 mod transit;
 mod validate;
@@ -105,6 +108,18 @@ async fn main() -> std::io::Result<()> {
                     StatusCode::OK,
                     json!({ "ok": true, "mcp": "nusantara-mcp", "version": VERSION, "endpoint": "/mcp", "tools": HEALTH_TOOLS.as_slice() }),
                 );
+            }
+            // geometri rute plan_trip untuk peta Pantau Mudik (djitm), lihat rute.rs
+            if let Some(id) = path.strip_prefix("/rute/")
+                && req.method() == Method::GET
+            {
+                if let Err(message) = check_host(&req) {
+                    return json_response(StatusCode::FORBIDDEN, json!({ "error": message }));
+                }
+                return match rute::get(id) {
+                    Some(geo) => json_response(StatusCode::OK, geo),
+                    None => json_response(StatusCode::NOT_FOUND, json!({ "error": "rute tidak ditemukan atau sudah kedaluwarsa (2 jam)" })),
+                };
             }
             if path == "/mcp" {
                 if let Err(message) = check_host(&req) {

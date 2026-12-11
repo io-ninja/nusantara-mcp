@@ -94,9 +94,19 @@ yang di-update manual. MOTIS mengembalikan perjalanan antar-moda lengkap
 durasi, jumlah transit, dan langkah per langkah (nama trayek, operator, jam
 berangkat/tiba WIB) plus penanda **tercepat** dan **transit tersedikit**.
 
+**Garis rute untuk peta (`rute_id`).** Tiap perjalanan hasil `plan_trip`
+membawa `rute_id` (24 hex acak, `src/rute.rs`). Geometrinya (`legGeometry`
+MOTIS, presisi 6) disimpan di memori 2 jam (maks 2000 rute) dan dilayani
+`GET /rute/{id}` sebagai GeoJSON FeatureCollection: satu LineString per
+segmen dengan `mode, rute, dari, ke, berangkat, tiba`; 404 bila tidak ada
+atau kedaluwarsa. Dipakai djitm `/mudik` untuk tombol chat `[[rute:ID]]`.
+ID acak dipakai karena asal perjalanan bisa berupa lokasi pengguna. Segmen
+bus/kereta tanpa GTFS `shapes` hanya berisi titik halte (garis lurus).
+
 Geocoding (nama tempat → titik) berlapis, supaya nama biasa tetap ketemu:
-1. **MOTIS geocode** — kenal halte/stasiun + moda (hasilnya stop ID yang
-   langsung bisa di-routing).
+1. **MOTIS geocode** — kenal halte/stasiun + moda. Hasil bertipe STOP
+   di-routing dengan stop ID; tempat/alamat OSM dikirim sebagai koordinat
+   (MOTIS membalas 404 untuk ID OSM `node/…`).
 2. **Photon** (Komoot) — cadangan, toleran typo, tanpa key.
 3. **Nominatim** — cadangan terakhir (1 request/detik, User-Agent jelas).
 Hasil yang sering dicari di-cache di memori.
@@ -259,6 +269,12 @@ Cloudflare Tunnel "uy": `nmcp.i-o.my.id → http://localhost:8096` (lihat `cf_ad
 - Pemakaian pribadi, non-komersial.
 
 ## Riwayat versi
+
+- **v2.2.0** (2026-12-12) — `plan_trip` memberi `rute_id` per perjalanan
+  + endpoint `GET /rute/{id}` (GeoJSON garis rute, 2 jam) untuk peta
+  `/mudik` djitm. `decode_polyline` pindah ke `geo.rs` dengan presisi.
+  Perbaikan: tujuan berupa tempat OSM (mis. "Bandung") tidak lagi gagal
+  404 karena ID OSM dikirim sebagai stop ID.
 
 - **v2.1.0** (2026-12-12) — +2 tool Pantau Mudik (`mudik_jalur`,
   `mudik_titik`) dari `/mudik` djitm (env `NUSANTARA_MUDIK_BASE`). Tool

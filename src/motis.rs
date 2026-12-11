@@ -344,6 +344,47 @@ fn summarize_itinerary(it: &Value) -> Value {
     Value::Object(o)
 }
 
+/// GeoJSON satu perjalanan untuk peta: satu LineString per segmen (geometri
+/// `legGeometry` MOTIS, presisi bawaan 6). Segmen bus/kereta tanpa GTFS shapes
+/// hanya berisi titik halte, jadi garisnya lurus antarhalte.
+fn itinerary_geojson(it: &Value, from: &Value, to: &Value) -> Value {
+    let r5 = |x: f64| (x * 1e5).round() / 1e5;
+    let features: Vec<Value> = js::arr_or_empty(it.get("legs"))
+        .iter()
+        .filter_map(|leg| {
+            let g = leg.get("legGeometry")?;
+            let precision = g.get("precision").and_then(|p| p.as_u64()).unwrap_or(6) as u32;
+            let line = crate::geo::decode_polyline(g.get("points")?.as_str()?, precision)?;
+            if line.len() < 2 {
+                return None;
+            }
+            let coords: Vec<Value> = line.iter().map(|(la, lo)| json!([r5(*lo), r5(*la)])).collect();
+            let mut p = Obj::new();
+            put(&mut p, "mode", leg.get("mode").cloned());
+            let route = first_truthy(leg, &["displayName", "routeShortName", "routeLongName"]);
+            if !route.is_null() {
+                p.insert("rute".into(), route);
+            }
+            p.insert("dari".into(), nn(get(leg.get("from"), "name")).cloned().unwrap_or(s("")));
+            p.insert("ke".into(), nn(get(leg.get("to"), "name")).cloned().unwrap_or(s("")));
+            put(&mut p, "berangkat", fmt_wib(get(leg.get("from"), "departure")));
+            put(&mut p, "tiba", fmt_wib(get(leg.get("to"), "arrival")));
+            Some(json!({ "type": "Feature", "geometry": { "type": "LineString", "coordinates": coords }, "properties": p }))
+        })
+        .collect();
+    let name = |v: &Value| nn(v.get("name")).or_else(|| nn(v.get("label"))).cloned().unwrap_or(Value::Null);
+    json!({
+        "type": "FeatureCollection",
+        "properties": {
+            "dari": name(from),
+            "ke": name(to),
+            "durasi_min": js::num(js::round(nn(it.get("duration")).map(|x| js::to_number(Some(x))).unwrap_or(0.0) / 60.0)),
+            "transit": nn(it.get("transfers")).cloned().unwrap_or(json!(0)),
+        },
+        "features": features,
+    })
+}
+
 pub struct TripOpts<'a> {
     pub from: &'a str,
     pub to: &'a str,
@@ -352,8 +393,10 @@ pub struct TripOpts<'a> {
     pub max_transfers: Option<f64>,
 }
 
+/// Stop ID hanya untuk hasil geocode bertipe STOP; tempat/alamat OSM (`node/…`, `way/…`)
+/// dikirim sebagai koordinat karena MOTIS membalas 404 untuk ID OSM (BL6).
 fn routing_point(p: &Value) -> String {
-    match nn(p.get("stopId")) {
+    match nn(p.get("stopId")).filter(|_| p.get("type").and_then(|t| t.as_str()) == Some("STOP")) {
         Some(id) => js::to_string(Some(id)),
         None => format!("{},{}", js::to_string(p.get("lat")), js::to_string(p.get("lon"))),
     }
@@ -375,7 +418,20 @@ pub async fn plan_trip(opts: TripOpts<'_>) -> JsResult<Value> {
     }
     let url = format!("{}/api/v6/plan?{}", *MOTIS_BASE, http::query(&params));
     let d = get_json(&url, &motis_headers(), 60000).await?;
-    let itineraries: Vec<Value> = js::arr_or_empty(d.get("itineraries")).iter().map(summarize_itinerary).collect();
+    let itineraries: Vec<Value> = js::arr_or_empty(d.get("itineraries"))
+        .iter()
+        .map(|it| {
+            let mut sum = summarize_itinerary(it);
+            let geo = itinerary_geojson(it, &from, &to);
+            if !js::arr_or_empty(geo.get("features")).is_empty()
+                && let Some(o) = sum.as_object_mut()
+            {
+                // untuk penanda [[rute:ID]] di chat Pantau Mudik (lihat rute.rs)
+                o.insert("rute_id".into(), s(&crate::rute::save(geo)));
+            }
+            sum
+        })
+        .collect();
     let dur = |i: usize| js::to_number(itineraries[i].get("duration_min"));
     let tr = |i: usize| js::to_number(itineraries[i].get("transfers"));
     let mut fastest: i64 = -1;

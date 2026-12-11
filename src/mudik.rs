@@ -7,7 +7,7 @@
 //! Env: NUSANTARA_MUDIK_BASE (default https://djitm-platform.nginovasi.id/mudik).
 
 use crate::djitm;
-use crate::geo::haversine_km;
+use crate::geo::{decode_polyline, haversine_km};
 use crate::js::{JsError, JsResult};
 use indexmap::IndexMap;
 use once_cell::sync::Lazy;
@@ -30,36 +30,6 @@ async fn jalur_raw() -> JsResult<Value> {
 
 async fn titik_raw() -> JsResult<Value> {
     djitm::get(&MUDIK_BASE, "/api/titik", 10 * MIN, "pantau mudik").await
-}
-
-/// Polyline Google presisi 5 → [(lat, lon)]; None bila rusak.
-pub fn decode_polyline(s: &str) -> Option<Vec<(f64, f64)>> {
-    let b = s.as_bytes();
-    let (mut i, mut lat, mut lon) = (0usize, 0i64, 0i64);
-    let mut out = Vec::new();
-    while i < b.len() {
-        let mut d = [0i64; 2];
-        for v in d.iter_mut() {
-            let (mut shift, mut acc) = (0u32, 0i64);
-            loop {
-                let c = (*b.get(i)? as i64) - 63;
-                i += 1;
-                if !(0..64).contains(&c) || shift > 30 {
-                    return None;
-                }
-                acc |= (c & 0x1f) << shift;
-                shift += 5;
-                if c < 0x20 {
-                    break;
-                }
-            }
-            *v = if acc & 1 != 0 { !(acc >> 1) } else { acc >> 1 };
-        }
-        lat += d[0];
-        lon += d[1];
-        out.push((lat as f64 / 1e5, lon as f64 / 1e5));
-    }
-    Some(out)
 }
 
 fn r4(x: f64) -> f64 {
@@ -127,7 +97,7 @@ pub async fn mudik_jalur(q: Option<&str>) -> JsResult<Value> {
                     o.insert(k.into(), v.clone());
                 }
             }
-            if let Some(line) = decode_polyline(str_of(it, "polyline")).filter(|l| l.len() > 1) {
+            if let Some(line) = decode_polyline(str_of(it, "polyline"), 5).filter(|l| l.len() > 1) {
                 let (a, z) = (line[0], line[line.len() - 1]);
                 let (mut s, mut w, mut n, mut e) = (f64::MAX, f64::MAX, f64::MIN, f64::MIN);
                 for (la, lo) in &line {
@@ -276,15 +246,6 @@ pub async fn mudik_titik(o: &TitikOpts<'_>) -> JsResult<Value> {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn polyline_google() {
-        // contoh resmi Google: (38.5,-120.2) (40.7,-120.95) (43.252,-126.453)
-        let p = decode_polyline("_p~iF~ps|U_ulLnnqC_mqNvxq`@").unwrap();
-        assert_eq!(p, vec![(38.5, -120.2), (40.7, -120.95), (43.252, -126.453)]);
-        assert!(decode_polyline("_p~iF~ps|U_").is_none());
-        assert_eq!(decode_polyline("").unwrap(), vec![]);
-    }
 
     #[test]
     fn isi_buang_placeholder() {

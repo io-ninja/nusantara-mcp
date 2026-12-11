@@ -1,6 +1,6 @@
 [package]
 name = "nusantara-mcp"
-version = "2.1.0"
+version = "2.2.0"
 edition = "2024"
 
 [dependencies]
@@ -9,6 +9,7 @@ base64 = "0.23.1"
 chrono = "0.4.46"
 flate2 = "1.1.11"
 futures-util = "0.3.34"
+getrandom = "0.4"
 indexmap = "2.14.2"
 libm = "0.2.16"
 once_cell = "1.21.4"

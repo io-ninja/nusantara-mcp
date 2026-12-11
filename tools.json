@@ -113,7 +113,7 @@
  },
  {
   "name": "plan_trip",
-  "description": "Rencanakan perjalanan antar-moda dari satu tempat ke tempat lain lewat MOTIS (jalan kaki, bus, kereta, pesawat, dan kombinasinya). Terima nama tempat (mis. 'Semarang Poncol', 'Gambir'), koordinat 'lat,lon', atau stop ID. Kembalikan daftar perjalanan + yang tercepat dan yang transitnya paling sedikit. Harga belum tersedia (GTFS belum berisi tarif).",
+  "description": "Rencanakan perjalanan antar-moda dari satu tempat ke tempat lain lewat MOTIS (jalan kaki, bus, kereta, pesawat, dan kombinasinya). Terima nama tempat (mis. 'Semarang Poncol', 'Gambir'), koordinat 'lat,lon', atau stop ID. Kembalikan daftar perjalanan + yang tercepat dan yang transitnya paling sedikit. Harga belum tersedia (GTFS belum berisi tarif). Tiap perjalanan membawa rute_id (berlaku 2 jam) untuk menampilkan garis rute di peta Pantau Mudik.",
   "inputSchema": {
    "type": "object",
    "$schema": "https://json-schema.org/draft/2020-12/schema",
