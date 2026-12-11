@@ -1,0 +1,23 @@
+# Uji kesetaraan TS vs Rust
+
+Menjalankan server TS (8196) dan Rust (8197) di belakang proxy cache (8190),
+sehingga keduanya menerima data upstream yang sama persis, lalu membandingkan
+teks hasil setiap tool (`compare.py`, 94 kasus termasuk validasi argumen).
+Proxy juga mencatat URL upstream yang hanya diminta Rust (harus 0).
+
+```sh
+# dari root repo; .env berisi MOTIS_API_BASE/MOTIS_USER/MOTIS_PASS
+npm run build && cargo build --release --manifest-path rust/Cargo.toml
+set -a; . ./.env; set +a
+python3 rust/parity/proxy.py 8190 &
+export NUSANTARA_API_BASE=http://127.0.0.1:8190/nus \
+       NUSANTARA_CC_BASE=http://127.0.0.1:8190/cc \
+       MOTIS_API_BASE=http://127.0.0.1:8190/motis
+PORT=8196 node dist/server.js &
+PORT=8197 rust/target/release/nusantara-mcp &
+cd rust/parity && python3 compare.py        # atau: python3 compare.py get_ships cc_news
+```
+
+`get_live_trains`/`get_live_train` hanya dibandingkan strukturnya: tiap proses
+punya koneksi WebSocket 168Railway sendiri. Photon, Nominatim, dan ArcGIS tidak
+lewat proxy (URL-nya tetap), jadi bisa berbeda bila datanya berubah di tengah uji.

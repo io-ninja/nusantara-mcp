@@ -1,0 +1,766 @@
+[
+ {
+  "name": "get_ships",
+  "description": "Kapal di suatu area (AIS gabungan: MarineTraffic + Open Waters + PELNI). Kembalikan maks 50 kapal + total.",
+  "inputSchema": {
+   "type": "object",
+   "$schema": "https://json-schema.org/draft/2020-12/schema",
+   "properties": {
+    "bbox": {
+     "type": "string",
+     "description": "Kotak area \"S,W,N,E\" (lintang min, bujur min, lintang max, bujur max). Seluruh Indonesia: \"-11,95,6,141\"."
+    },
+    "zoom": {
+     "description": "Zoom peta (default 6).",
+     "type": "integer",
+     "minimum": 3,
+     "maximum": 12
+    }
+   },
+   "required": [
+    "bbox"
+   ]
+  }
+ },
+ {
+  "name": "get_planes",
+  "description": "Pesawat di suatu area (ADS-B gabungan: Flightradar24 + OpenSky + adsb.fi + adsb.lol). Kembalikan maks 50 pesawat + total.",
+  "inputSchema": {
+   "type": "object",
+   "$schema": "https://json-schema.org/draft/2020-12/schema",
+   "properties": {
+    "bbox": {
+     "type": "string",
+     "description": "Kotak area \"S,W,N,E\" (lintang min, bujur min, lintang max, bujur max). Seluruh Indonesia: \"-11,95,6,141\"."
+    }
+   },
+   "required": [
+    "bbox"
+   ]
+  }
+ },
+ {
+  "name": "get_ports",
+  "description": "Daftar 676 pelabuhan BMKG di Indonesia (nama + koordinat). Bisa disaring dengan nama.",
+  "inputSchema": {
+   "type": "object",
+   "$schema": "https://json-schema.org/draft/2020-12/schema",
+   "properties": {
+    "query": {
+     "description": "Saring berdasarkan nama pelabuhan (sebagian, tidak peka huruf).",
+     "type": "string"
+    }
+   }
+  }
+ },
+ {
+  "name": "get_airports",
+  "description": "Daftar 82 bandara Indonesia (OurAirports, large + medium). Bisa disaring dengan nama/kota/kode IATA.",
+  "inputSchema": {
+   "type": "object",
+   "$schema": "https://json-schema.org/draft/2020-12/schema",
+   "properties": {
+    "query": {
+     "description": "Saring berdasarkan nama/kota/kode IATA (sebagian, tidak peka huruf).",
+     "type": "string"
+    }
+   }
+  }
+ },
+ {
+  "name": "search_trains",
+  "description": "Cari kereta dari 3.700 jadwal GAPEKA (berdasarkan nama/kode/relasi/stasiun). Kembalikan maks 20 (atau sesuai limit).",
+  "inputSchema": {
+   "type": "object",
+   "$schema": "https://json-schema.org/draft/2020-12/schema",
+   "properties": {
+    "query": {
+     "type": "string",
+     "description": "Kata kunci, mis. \"Argo\", \"KA 10\", \"Gambir\", \"BD\". Kosongkan untuk semua (pakai limit)."
+    },
+    "type": {
+     "description": "Jenis kereta: intercity, krl, local, freight, whoosh, dll.",
+     "type": "string"
+    },
+    "limit": {
+     "description": "Default 20.",
+     "type": "integer",
+     "minimum": 1,
+     "maximum": 50
+    }
+   },
+   "required": [
+    "query"
+   ]
+  }
+ },
+ {
+  "name": "get_train",
+  "description": "Detail satu kereta berdasarkan kodenya (mis. \"KA 10\", \"BK1\"): nama, relasi, stasiun awal/akhir, jam berangkat/tiba, jumlah pemberhentian.",
+  "inputSchema": {
+   "type": "object",
+   "$schema": "https://json-schema.org/draft/2020-12/schema",
+   "properties": {
+    "code": {
+     "type": "string",
+     "description": "Kode kereta, mis. \"KA 10\"."
+    }
+   },
+   "required": [
+    "code"
+   ]
+  }
+ },
+ {
+  "name": "plan_trip",
+  "description": "Rencanakan perjalanan antar-moda dari satu tempat ke tempat lain lewat MOTIS (jalan kaki, bus, kereta, pesawat, dan kombinasinya). Terima nama tempat (mis. 'Semarang Poncol', 'Gambir'), koordinat 'lat,lon', atau stop ID. Kembalikan daftar perjalanan + yang tercepat dan yang transitnya paling sedikit. Harga belum tersedia (GTFS belum berisi tarif).",
+  "inputSchema": {
+   "type": "object",
+   "$schema": "https://json-schema.org/draft/2020-12/schema",
+   "properties": {
+    "from": {
+     "type": "string",
+     "description": "Tempat berangkat: nama tempat, 'lat,lon', atau stop ID."
+    },
+    "to": {
+     "type": "string",
+     "description": "Tempat tujuan: nama tempat, 'lat,lon', atau stop ID."
+    },
+    "time": {
+     "description": "Waktu berangkat ISO 8601, mis. '2026-12-08T07:00:00+07:00'. Kosong = sekarang.",
+     "type": "string"
+    },
+    "numItineraries": {
+     "description": "Jumlah pilihan perjalanan (default 5).",
+     "type": "integer",
+     "minimum": 1,
+     "maximum": 10
+    },
+    "maxTransfers": {
+     "description": "Batas transit (0 = langsung, tanpa ganti kendaraan).",
+     "type": "integer",
+     "minimum": 0,
+     "maximum": 9007199254740991
+    }
+   },
+   "required": [
+    "from",
+    "to"
+   ]
+  }
+ },
+ {
+  "name": "geocode_place",
+  "description": "Cari tempat berdasarkan nama (stasiun, halte, alamat, landmark) dan kembalikan kandidat koordinatnya. Urutan sumber: MOTIS (kenal halte + moda) -> Photon -> Nominatim.",
+  "inputSchema": {
+   "type": "object",
+   "$schema": "https://json-schema.org/draft/2020-12/schema",
+   "properties": {
+    "query": {
+     "type": "string",
+     "description": "Nama tempat, mis. 'Semarang Poncol'."
+    },
+    "limit": {
+     "description": "Default 5.",
+     "type": "integer",
+     "minimum": 1,
+     "maximum": 10
+    }
+   },
+   "required": [
+    "query"
+   ]
+  }
+ },
+ {
+  "name": "search_food_prices",
+  "description": "Harga pangan di 223 pasar Indonesia (WFP via HDX; data terakhir 2026-11-15 — harga selalu dikembalikan bersama tanggalnya). Cari berdasarkan nama pasar/provinsi/kabupaten, komoditas (beras, telur, gula, minyak, baput/bawang putih, bamer/bawang merah, cabai, rawit), atau pasar terdekat dari koordinat.",
+  "inputSchema": {
+   "type": "object",
+   "$schema": "https://json-schema.org/draft/2020-12/schema",
+   "properties": {
+    "query": {
+     "description": "Nama pasar/provinsi/kabupaten (sebagian).",
+     "type": "string"
+    },
+    "commodity": {
+     "description": "Komoditas: beras, telur, gula, minyak, baput, bamer, cabai, rawit (alias 'bawang putih'/'bawang merah' diterima).",
+     "type": "string"
+    },
+    "lat": {
+     "description": "Lintang titik acuan (untuk pasar terdekat).",
+     "type": "number"
+    },
+    "lon": {
+     "description": "Bujur titik acuan.",
+     "type": "number"
+    },
+    "radius_km": {
+     "description": "Batas jarak dari titik acuan (km).",
+     "type": "number"
+    },
+    "limit": {
+     "description": "Default 20.",
+     "type": "integer",
+     "minimum": 1,
+     "maximum": 50
+    }
+   }
+  }
+ },
+ {
+  "name": "search_minerals",
+  "description": "Titik mineral logam di Indonesia (2.509 titik, BIG Satu Peta). Cari berdasarkan nama mineral (mis. 'Emas Primer', 'Nikel', 'Timah') atau lokasi.",
+  "inputSchema": {
+   "type": "object",
+   "$schema": "https://json-schema.org/draft/2020-12/schema",
+   "properties": {
+    "query": {
+     "description": "Nama mineral/lokasi (sebagian).",
+     "type": "string"
+    },
+    "type": {
+     "description": "Jenis mineral persis, mis. 'Nikel'.",
+     "type": "string"
+    },
+    "limit": {
+     "description": "Default 20.",
+     "type": "integer",
+     "minimum": 1,
+     "maximum": 50
+    }
+   }
+  }
+ },
+ {
+  "name": "search_fishing_ports",
+  "description": "Pelabuhan perikanan di Indonesia (538 titik, BIG Satu Peta). Cari berdasarkan nama/jenis/operator, atau saring berdasarkan status (Operasional, Tidak Beroperasional, Tahap Perencanaan).",
+  "inputSchema": {
+   "type": "object",
+   "$schema": "https://json-schema.org/draft/2020-12/schema",
+   "properties": {
+    "query": {
+     "description": "Nama/jenis/operator (sebagian).",
+     "type": "string"
+    },
+    "status": {
+     "description": "Status: Operasional / Tidak Beroperasional / Tahap Perencanaan.",
+     "type": "string"
+    },
+    "limit": {
+     "description": "Default 20.",
+     "type": "integer",
+     "minimum": 1,
+     "maximum": 50
+    }
+   }
+  }
+ },
+ {
+  "name": "search_commodity_datasets",
+  "description": "Katalog 79 dataset komoditas Indonesia berkoordinat (riset dataset: BIG, Kementan, dll). Cari berdasarkan nama/komoditas/kategori/sumber, lengkap dengan link dataset + unduhan dan keterangan ada-tidaknya koordinat.",
+  "inputSchema": {
+   "type": "object",
+   "$schema": "https://json-schema.org/draft/2020-12/schema",
+   "properties": {
+    "query": {
+     "description": "Kata kunci (nama/komoditas/sumber/cakupan).",
+     "type": "string"
+    },
+    "commodity": {
+     "description": "Komoditas, mis. 'sawit', 'padi'.",
+     "type": "string"
+    },
+    "hasCoordinates": {
+     "description": "True = hanya yang ada koordinatnya.",
+     "type": "boolean"
+    },
+    "limit": {
+     "description": "Default 20.",
+     "type": "integer",
+     "minimum": 1,
+     "maximum": 50
+    }
+   }
+  }
+ },
+ {
+  "name": "commodity_polygons",
+  "description": "Poligon komoditas di suatu area, diambil LIVE dari ArcGIS REST (BIG Satu Peta + Kementan Geoportal). Layer: sawit, pitti (perencanaan ruang perkebunan), iup (izin tambang), budidaya (perikanan budidaya), sawah (lahan baku sawah). Kembalikan jumlah fitur di area + sampel atribut (maks 20).",
+  "inputSchema": {
+   "type": "object",
+   "$schema": "https://json-schema.org/draft/2020-12/schema",
+   "properties": {
+    "layer": {
+     "type": "string",
+     "description": "Layer: sawit | pitti | iup | budidaya | sawah."
+    },
+    "bbox": {
+     "type": "string",
+     "description": "Kotak area \"S,W,N,E\". Kecilkan area untuk hasil cepat (mis. \"-2,101,1,104\")."
+    },
+    "limit": {
+     "description": "Jumlah sampel fitur (default 10).",
+     "type": "integer",
+     "minimum": 1,
+     "maximum": 20
+    }
+   },
+   "required": [
+    "layer",
+    "bbox"
+   ]
+  }
+ },
+ {
+  "name": "get_live_trains",
+  "description": "Posisi GPS LIVE kereta yang sedang melaporkan lokasi (WebSocket 168Railway, sama seperti SEPOOR). Kembalikan kereta yang posisinya masih segar (<10 menit) + nama/relasi dari jadwal GAPEKA bila cocok. Bisa disaring dengan nama/kode kereta.",
+  "inputSchema": {
+   "type": "object",
+   "$schema": "https://json-schema.org/draft/2020-12/schema",
+   "properties": {
+    "query": {
+     "description": "Nama/kode kereta (sebagian), mis. 'Argo', 'KA 10'.",
+     "type": "string"
+    },
+    "limit": {
+     "description": "Default 20.",
+     "type": "integer",
+     "minimum": 1,
+     "maximum": 50
+    }
+   }
+  }
+ },
+ {
+  "name": "get_live_train",
+  "description": "Posisi GPS live satu kereta berdasarkan kodenya (mis. 'KA 10'). Kalau kereta tidak sedang melaporkan GPS, kembalikan found:false — cek jadwalnya di get_train.",
+  "inputSchema": {
+   "type": "object",
+   "$schema": "https://json-schema.org/draft/2020-12/schema",
+   "properties": {
+    "code": {
+     "type": "string",
+     "description": "Kode kereta, mis. \"KA 10\"."
+    }
+   },
+   "required": [
+    "code"
+   ]
+  }
+ },
+ {
+  "name": "commodity_summary",
+  "description": "Ringkasan komoditas di satu tempat, sekali panggil: geocode nama tempat, lalu kumpulkan semua sumber dalam radius — poligon live ArcGIS (sawit, PITTI, IUP tambang, budidaya, sawah) + pasar & harga terdekat + mineral + pelabuhan perikanan. Titik disaring berdasarkan JARAK (bukan nama), jadi 'Semarang' di Halmahera tidak ikut saat menanyakan Semarang, Jawa Tengah.",
+  "inputSchema": {
+   "type": "object",
+   "$schema": "https://json-schema.org/draft/2020-12/schema",
+   "properties": {
+    "place": {
+     "type": "string",
+     "description": "Nama tempat, mis. 'Indramayu', 'Semarang'."
+    },
+    "radius_km": {
+     "description": "Radius pencarian (default 25 km).",
+     "type": "number",
+     "minimum": 1,
+     "maximum": 100
+    }
+   },
+   "required": [
+    "place"
+   ]
+  }
+ },
+ {
+  "name": "search_kopdes",
+  "description": "Cari Koperasi Desa/Kelurahan Merah Putih (83.308 titik se-Indonesia, SIMKOPDES snapshot 13 Agustus 2026) berdasarkan nama kopdes/desa/kecamatan/kabupaten/provinsi. CATATAN KEJUJURAN: sebagian besar titik menunjukkan POSISI DESA dari SIMKOPDES, bukan lokasi gerai — hanya 1.039 titik yang merupakan lokasi gerai asli (jenis_titik 'Titik gerai asli'); 427 titik bertanda koordinat_meragukan=1 (koordinat kemungkinan salah tempat).",
+  "inputSchema": {
+   "type": "object",
+   "$schema": "https://json-schema.org/draft/2020-12/schema",
+   "properties": {
+    "query": {
+     "type": "string",
+     "description": "Kata kunci, mis. \"Marengmang\", \"Sukajaya\", \"Kalijati\"."
+    },
+    "provinsi": {
+     "description": "Saring provinsi persis, mis. \"Jawa Barat\".",
+     "type": "string"
+    },
+    "gerai_only": {
+     "description": "True = hanya titik gerai asli (1.039 titik).",
+     "type": "boolean"
+    },
+    "min_omzet": {
+     "description": "Omzet minimum (Rupiah), mis. 1000000.",
+     "type": "number",
+     "minimum": 0
+    },
+    "limit": {
+     "description": "Default 10, maks 30.",
+     "type": "integer",
+     "minimum": 1,
+     "maximum": 30
+    }
+   },
+   "required": [
+    "query"
+   ]
+  }
+ },
+ {
+  "name": "kopdes_summary",
+  "description": "Ringkasan Koperasi Desa Merah Putih: total titik, jumlah titik gerai asli vs posisi desa, jumlah beroperasi, total omzet + transaksi, dan jumlah koordinat meragukan. Tanpa parameter = nasional (83.308 titik, 38 provinsi). Isi kabupaten/kecamatan/provinsi untuk rekap satu wilayah — WAJIB dipakai saat pertanyaan lanjutan membahas satu wilayah (mis. 'dan berapa yang beroperasi di Indramayu?'). Data SIMKOPDES snapshot 13 Agustus 2026 — titik portal = posisi desa, bukan lokasi gerai; status operasional kosong berarti tidak tercatat, bukan berarti tidak beroperasi.",
+  "inputSchema": {
+   "type": "object",
+   "$schema": "https://json-schema.org/draft/2020-12/schema",
+   "properties": {
+    "provinsi": {
+     "description": "Nama provinsi, mis. 'Jawa Barat'.",
+     "type": "string"
+    },
+    "kabupaten": {
+     "description": "Nama kabupaten/kota, mis. 'Kabupaten Indramayu'.",
+     "type": "string"
+    },
+    "kecamatan": {
+     "description": "Nama kecamatan, mis. 'Kalijati'.",
+     "type": "string"
+    }
+   }
+  }
+ },
+ {
+  "name": "kopdes_near",
+  "description": "Koperasi Desa Merah Putih terdekat dari satu koordinat (jarak haversine, diurutkan terdekat dulu). CATATAN KEJUJURAN: titik menunjukkan posisi desa dari SIMKOPDES (snapshot 13 Agustus 2026), bukan lokasi gerai — hanya titik ber-jenis 'Titik gerai asli' yang merupakan lokasi gerai; waspadai koordinat_meragukan=1.",
+  "inputSchema": {
+   "type": "object",
+   "$schema": "https://json-schema.org/draft/2020-12/schema",
+   "properties": {
+    "lat": {
+     "type": "number",
+     "minimum": -11,
+     "maximum": 6,
+     "description": "Lintang, mis. -6.55."
+    },
+    "lon": {
+     "type": "number",
+     "minimum": 95,
+     "maximum": 141,
+     "description": "Bujur, mis. 107.75."
+    },
+    "radius_km": {
+     "description": "Radius pencarian (default 25 km, maks 200 km).",
+     "type": "number",
+     "minimum": 1,
+     "maximum": 200
+    },
+    "limit": {
+     "description": "Default 10, maks 30.",
+     "type": "integer",
+     "minimum": 1,
+     "maximum": 30
+    }
+   },
+   "required": [
+    "lat",
+    "lon"
+   ]
+  }
+ },
+ {
+  "name": "nearest_transit",
+  "description": "Moda & transit terdekat di satu tempat, sekali panggil: stasiun kereta terdekat (995 stasiun), halte MOTIS per moda (bus, kereta, pesawat, ...), pelabuhan & bandara terdekat, plus kendaraan live yang sedang berada di sekitar (kereta GPS, kapal, pesawat).",
+  "inputSchema": {
+   "type": "object",
+   "$schema": "https://json-schema.org/draft/2020-12/schema",
+   "properties": {
+    "place": {
+     "type": "string",
+     "description": "Nama tempat, mis. 'Semarang', atau 'lat,lon'."
+    },
+    "radius_km": {
+     "description": "Radius pencarian (default 10 km).",
+     "type": "number",
+     "minimum": 1,
+     "maximum": 100
+    }
+   },
+   "required": [
+    "place"
+   ]
+  }
+ },
+ {
+  "name": "list_bus_services",
+  "description": "Daftar 5 layanan bus live dari MitraDarat FMS (BRT Nusantara 17 layanan, Teman Bus 7, KSPN 15, Perintis 32, AKAP) beserta layanan/koridornya. Pakai ini dulu sebelum menanyakan koridor atau posisi live bus.",
+  "inputSchema": {
+   "type": "object",
+   "$schema": "https://json-schema.org/draft/2020-12/schema",
+   "properties": {}
+  }
+ },
+ {
+  "name": "list_bus_koridor",
+  "description": "Daftar koridor (rute) satu layanan bus: nama koridor, rute asal–tujuan, jam operasional. Isi code untuk satu layanan (mis. TSMG, TBBS, MDN-Medan), kosongkan untuk agregasi semua koridor layanan itu per layanan.",
+  "inputSchema": {
+   "type": "object",
+   "$schema": "https://json-schema.org/draft/2020-12/schema",
+   "properties": {
+    "service": {
+     "type": "string",
+     "enum": [
+      "brt",
+      "tbs",
+      "kspn",
+      "perintis"
+     ],
+     "description": "Layanan: brt (BRT Nusantara), tbs (Teman Bus), kspn (KSPN), perintis (Perintis)."
+    },
+    "code": {
+     "description": "Kode layanan, mis. \"TSMG\" (BRT Trans Semarang), \"TBBS\" (Teman Bus). Kosong = semua koridor layanan itu.",
+     "type": "string"
+    }
+   },
+   "required": [
+    "service"
+   ]
+  }
+ },
+ {
+  "name": "bus_routes",
+  "description": "Alias dari list_bus_koridor: daftar koridor (rute) satu layanan bus (BRT Nusantara, Teman Bus, KSPN, Perintis).",
+  "inputSchema": {
+   "type": "object",
+   "$schema": "https://json-schema.org/draft/2020-12/schema",
+   "properties": {
+    "service": {
+     "type": "string",
+     "enum": [
+      "brt",
+      "tbs",
+      "kspn",
+      "perintis"
+     ],
+     "description": "Layanan: brt (BRT Nusantara), tbs (Teman Bus), kspn (KSPN), perintis (Perintis)."
+    },
+    "code": {
+     "description": "Kode layanan, mis. \"TSMG\" (BRT Trans Semarang), \"TBBS\" (Teman Bus). Kosong = semua koridor layanan itu.",
+     "type": "string"
+    }
+   },
+   "required": [
+    "service"
+   ]
+  }
+ },
+ {
+  "name": "get_live_buses",
+  "description": "Posisi GPS LIVE bus non-AKAP (BRT Nusantara, Teman Bus, KSPN, Perintis) dari MitraDarat FMS. Isi code+koridor untuk satu koridor (mis. code TSMG koridor 1; KSPN code MDN-Medan), atau code saja untuk semua koridor layanan itu. Tanpa code tidak ada data semua-bus di FMS — tool mengembalikan panduan + daftar kode, bukan error. Kembalikan maks 50 bus + total. Bila tidak ada bus live, daftar kosong itu normal (KSPN/Perintis hampir selalu kosong), bukan error. Koordinat sudah dikoreksi backend.",
+  "inputSchema": {
+   "type": "object",
+   "$schema": "https://json-schema.org/draft/2020-12/schema",
+   "properties": {
+    "service": {
+     "type": "string",
+     "enum": [
+      "brt",
+      "tbs",
+      "kspn",
+      "perintis"
+     ],
+     "description": "Layanan: brt, tbs, kspn, perintis."
+    },
+    "code": {
+     "description": "Kode layanan, mis. \"TSMG\" (BRT), \"TBBS\" (Teman Bus), \"MDN-Medan\" (KSPN), \"BNA-Banda Aceh\" (Perintis). Kosong = panduan memilih code.",
+     "type": "string"
+    },
+    "koridor": {
+     "description": "Kode koridor, mis. \"1\" atau \"ID-SU-K01\".",
+     "type": "string"
+    },
+    "limit": {
+     "description": "Default 50.",
+     "type": "integer",
+     "minimum": 1,
+     "maximum": 50
+    }
+   },
+   "required": [
+    "service"
+   ]
+  }
+ },
+ {
+  "name": "get_live_akap",
+  "description": "Posisi GPS LIVE bus AKAP (antar kota antar provinsi) se-Indonesia dari MitraDarat FMS — sekitar 1.400+ bus saat jam sibuk. Bisa disaring bbox dan/atau plat/nomor/jenis bus. Setiap bus berisi jenis + jenis_label (AKAP/barang sesuai data FMS) dan po (null: FMS tidak menyediakan nama PO/perusahaan). Kembalikan maks 50 bus + total. Koordinat sudah benar (tidak tertukar).",
+  "inputSchema": {
+   "type": "object",
+   "$schema": "https://json-schema.org/draft/2020-12/schema",
+   "properties": {
+    "bbox": {
+     "description": "Kotak area \"S,W,N,E\" (lintang min, bujur min, lintang max, bujur max). Seluruh Indonesia: \"-11,95,6,141\".",
+     "type": "string"
+    },
+    "q": {
+     "description": "Saring plat/nomor/jenis bus, mis. \"B 7298 FAB\", \"7298\", atau \"AKAP\".",
+     "type": "string"
+    },
+    "limit": {
+     "description": "Default 50.",
+     "type": "integer",
+     "minimum": 1,
+     "maximum": 50
+    }
+   }
+  }
+ },
+ {
+  "name": "nusantara_status",
+  "description": "Status backend NUSANTARA: apakah proxy kapal/pesawat hidup, jumlah pelabuhan/bandara/kereta yang tersedia, dan URL aplikasi.",
+  "inputSchema": {
+   "type": "object",
+   "$schema": "https://json-schema.org/draft/2020-12/schema",
+   "properties": {}
+  }
+ },
+ {
+  "name": "cc_news",
+  "description": "Berita transportasi/logistik dari Nusantara Command Center (23 feed: RSS resmi Kemenhub/BMKG, media, Google News). Saring per kategori atau kata kunci. Kembalikan judul, sumber, waktu terbit, ringkasan, link.",
+  "inputSchema": {
+   "type": "object",
+   "$schema": "https://json-schema.org/draft/2020-12/schema",
+   "properties": {
+    "kategori": {
+     "description": "Kategori berita.",
+     "type": "string",
+     "enum": [
+      "laut",
+      "udara",
+      "kereta",
+      "darat",
+      "perkotaan",
+      "logistik",
+      "multimoda",
+      "kebijakan",
+      "pangan",
+      "cuaca",
+      "keselamatan"
+     ]
+    },
+    "q": {
+     "description": "Kata kunci di judul/ringkasan.",
+     "type": "string",
+     "maxLength": 80
+    },
+    "limit": {
+     "description": "Default 10.",
+     "type": "integer",
+     "minimum": 1,
+     "maximum": 30
+    }
+   }
+  }
+ },
+ {
+  "name": "cc_weather",
+  "description": "Cuaca saat ini (model Open-Meteo, bukan peringatan resmi BMKG) di satu koordinat: kondisi, suhu, kelembapan, hujan, angin. Untuk nama tempat, cari koordinatnya dulu (mis. geocode_place, get_ports, get_airports).",
+  "inputSchema": {
+   "type": "object",
+   "$schema": "https://json-schema.org/draft/2020-12/schema",
+   "properties": {
+    "lat": {
+     "type": "number",
+     "minimum": -15,
+     "maximum": 10
+    },
+    "lon": {
+     "type": "number",
+     "minimum": 90,
+     "maximum": 145
+    }
+   },
+   "required": [
+    "lat",
+    "lon"
+   ]
+  }
+ },
+ {
+  "name": "cc_geoportal_layers",
+  "description": "Katalog layer Geoportal Command Center (GeoPackage Kemenhub): bandara, ruang udara, alur pelayaran, pelabuhan laut/SDP, sarana bantu navigasi, jalur kereta api, stasiun kereta, terminal bus/barang/khusus, beserta jumlah fiturnya.",
+  "inputSchema": {
+   "type": "object",
+   "$schema": "https://json-schema.org/draft/2020-12/schema",
+   "properties": {}
+  }
+ },
+ {
+  "name": "cc_geoportal_features",
+  "description": "Fitur satu layer Geoportal di dalam bbox: jumlah + atribut (nama, kode, wilayah, operator, status) + koordinat titik. Layer boleh id atau sebagian nama (mis. \"pelabuhan laut\", \"terminal bus\").",
+  "inputSchema": {
+   "type": "object",
+   "$schema": "https://json-schema.org/draft/2020-12/schema",
+   "properties": {
+    "layer": {
+     "type": "string",
+     "minLength": 2,
+     "description": "Id layer atau sebagian namanya."
+    },
+    "bbox": {
+     "type": "string",
+     "description": "Kotak area \"S,W,N,E\" (lintang min, bujur min, lintang max, bujur max). Seluruh Indonesia: \"-11,95,6,141\". Batasi ke wilayah yang ditanya; area luas bisa terpotong."
+    },
+    "limit": {
+     "description": "Default 20.",
+     "type": "integer",
+     "minimum": 1,
+     "maximum": 50
+    }
+   },
+   "required": [
+    "layer",
+    "bbox"
+   ]
+  }
+ },
+ {
+  "name": "cc_data_sources",
+  "description": "Status semua sumber data Command Center (kapal, pesawat, bus, cuaca, komoditas, berita, dll.): interval polling, TTL cache, waktu sukses terakhir (null = belum/gagal), URL; tanpa q juga daftar referensi/atribusi (peta dasar, pustaka, dataset).",
+  "inputSchema": {
+   "type": "object",
+   "$schema": "https://json-schema.org/draft/2020-12/schema",
+   "properties": {
+    "q": {
+     "description": "Saring id/label, mis. \"kapal\", \"bus\", \"bmkg\".",
+     "type": "string",
+     "maxLength": 60
+    }
+   }
+  }
+ },
+ {
+  "name": "cc_oncall_network",
+  "description": "On Call · Jaringan Distribusi (snapshot publik): jumlah dan daftar titik komoditas, permintaan angkutan, armada/kapal yang ditawarkan, serta pilihan tipe titik/kapal. Kontak tidak pernah ikut.",
+  "inputSchema": {
+   "type": "object",
+   "$schema": "https://json-schema.org/draft/2020-12/schema",
+   "properties": {}
+  }
+ },
+ {
+  "name": "cc_guide",
+  "description": "Panduan Command Center: halaman, moda, status kendaraan, aturan kesegaran data + ambang per moda, definisi metrik KPI, kategori komoditas, arti data simulasi, sumber nyata, dan cara memakai fitur (pencarian, filter, layer, radius, kartu_detail, playback, tiga_d, cuaca, geoportal, pratinjau_peran, tema, chat).",
+  "inputSchema": {
+   "type": "object",
+   "$schema": "https://json-schema.org/draft/2020-12/schema",
+   "properties": {
+    "topik": {
+     "description": "Kunci topik, mis. \"metrik\", \"kesegaran\", \"playback\". Kosong = semua.",
+     "type": "string",
+     "maxLength": 40
+    }
+   }
+  }
+ }
+]
