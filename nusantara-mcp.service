@@ -3,7 +3,8 @@ Description=NUSANTARA MCP server (Streamable HTTP)
 After=network.target nusantara-proxy.service
 
 [Service]
-ExecStart=/home/ubuntu/.local/bin/node /home/ubuntu/apps/nusantara-mcp/dist/server.js
+WorkingDirectory=/home/ubuntu/apps/nusantara-mcp
+ExecStart=/home/ubuntu/apps/nusantara-mcp/target/release/nusantara-mcp
 Restart=always
 RestartSec=3
 Environment=PORT=8096

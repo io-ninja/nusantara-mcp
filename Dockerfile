@@ -1,28 +1,27 @@
 # syntax=docker/dockerfile:1
-# NUSANTARA MCP — Node.js 24 (Alpine), multi-stage.
+# NUSANTARA MCP — Rust (rmcp), multi-stage.
 # Build:  docker build -t nusantara-mcp .
 # Run:    docker run --rm --network host -e PORT=8096 -e MCP_HOST=0.0.0.0 \
 #           -e NUSANTARA_API_BASE=http://127.0.0.1:8094 nusantara-mcp
 # Atau pakai docker-compose.yml (cara yang disarankan di VPS).
 
-FROM node:24-alpine AS build
+FROM rust:1-bookworm AS build
 WORKDIR /app
-COPY package.json package-lock.json ./
-RUN npm ci
-COPY tsconfig.json ./
+COPY Cargo.toml Cargo.lock tools.json ./
 COPY src ./src
-RUN npm run build
+RUN cargo build --release --locked
 
-FROM node:24-alpine AS runtime
+FROM debian:bookworm-slim AS runtime
+RUN apt-get update \
+ && apt-get install -y --no-install-recommends ca-certificates wget \
+ && rm -rf /var/lib/apt/lists/* \
+ && useradd --system --uid 10001 app
 WORKDIR /app
-ENV NODE_ENV=production
 ENV PORT=8096
 ENV MCP_HOST=0.0.0.0
 ENV NUSANTARA_API_BASE=http://127.0.0.1:8094
-COPY package.json package-lock.json ./
-RUN npm ci --omit=dev
-COPY --from=build /app/dist ./dist
+COPY --from=build /app/target/release/nusantara-mcp ./nusantara-mcp
 COPY data ./data
-USER node
+USER app
 EXPOSE 8096
-CMD ["node", "dist/server.js"]
+CMD ["./nusantara-mcp"]

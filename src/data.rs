@@ -1,5 +1,5 @@
 //! Lokasi folder `data/`: dicari di `<exe>/../data`, `<exe>/data`, lalu
-//! `<cwd>/data` (urutan yang sama dengan versi TS relatif ke `dist/`).
+//! `<cwd>/data`.
 
 use serde_json::Value;
 use std::path::PathBuf;

@@ -137,14 +137,13 @@ MCP client ──POST /mcp──► nusantara-mcp (:8096)
                                  indeks ringkas; jadwal per-stasiun lengkap belum ada)
 ```
 
-Dibangun dengan **TypeScript SDK v2** (`@modelcontextprotocol/server` + `@modelcontextprotocol/node`, stateless `NodeStreamableHTTPServerTransport`), mengikuti contoh resmi di https://github.com/modelcontextprotocol/typescript-sdk.
+Dibangun dengan **Rust** dan SDK MCP resmi [`rmcp`](https://github.com/modelcontextprotocol/rust-sdk) (Streamable HTTP stateless, balasan JSON, mendukung protokol sampai 2026-07-28). Sampai v1.7.3 server ini ditulis dalam TypeScript; keluaran v2.0.0 diuji sama persis dengan versi itu (lihat `parity/`). Skema dan deskripsi tool ada di `tools.json`.
 
 ## Jalan lokal
 
 ```bash
-npm install
-npm run build
-npm start
+cargo build --release
+target/release/nusantara-mcp   # jalankan dari root repo supaya folder data/ ditemukan
 # → http://127.0.0.1:8096/mcp
 ```
 
@@ -206,8 +205,17 @@ curl -s https://nmcp.i-o.my.id/mcp \
 
 ```bash
 # di VPS ~/apps/nusantara-mcp/ (lihat nusantara-mcp.service)
-npm install && npm run build
+git pull && cargo build --release
 systemctl --user restart nusantara-mcp
+```
+
+Sekali saja saat pindah dari v1.x (Node) ke v2 (Rust): pasang Rust
+(`curl https://sh.rustup.rs -sSf | sh`), salin unit baru lalu muat ulang:
+
+```bash
+cp nusantara-mcp.service ~/.config/systemd/user/
+systemctl --user daemon-reload && systemctl --user restart nusantara-mcp
+curl http://127.0.0.1:8096/health   # version harus "2.0.0"
 ```
 
 Cloudflare Tunnel "uy": `nmcp.i-o.my.id → http://localhost:8096` (lihat `cf_add_mcp.js`, file lokal — tidak masuk repo karena berisi ID zone/tunnel).
@@ -220,6 +228,9 @@ Cloudflare Tunnel "uy": `nmcp.i-o.my.id → http://localhost:8096` (lihat `cf_ad
 
 ## Riwayat versi
 
+- **v2.0.0** (2026-12-11) — rewrite ke Rust (`rmcp`). 33 tool dengan keluaran
+  sama persis dengan v1.7.3 (94 kasus uji, 0 beda); memori ~2x lebih hemat dan
+  pencarian Kopdes jauh lebih cepat. Kode TypeScript dihapus.
 - **v1.7.3** (2026-12-09) — `GET /health` menampilkan `version` (dibaca dari
   `package.json`, sama dengan versi handshake MCP).
 - **v1.7.2** (2026-12-09) — deskripsi `cc_geoportal_layers` menyebut jalur

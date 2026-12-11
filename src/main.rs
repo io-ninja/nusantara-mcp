@@ -1,14 +1,14 @@
 //! NUSANTARA MCP server — Streamable HTTP (stateless), versi Rust (rmcp).
 //!
-//! Port langsung dari versi TypeScript (../src) dengan keluaran tool yang
-//! identik. Mengekspos backend NUSANTARA (https://nusantara.i-o.my.id) sebagai
+//! Port dari versi TypeScript v1.7.3 (commit 76981be) dengan keluaran tool
+//! yang identik. Mengekspos backend NUSANTARA (https://nusantara.i-o.my.id) sebagai
 //! MCP tools: kapal, pesawat, pelabuhan, bandara (via proxy :8094), kereta
 //! (indeks lokal + GPS live), trip planner MOTIS, komoditas, Kopdes, bus live,
 //! dan data Command Center.
 //!
 //! Jalankan (dari root repo, supaya folder data/ ditemukan):
-//!   cargo build --release --manifest-path rust/Cargo.toml
-//!   rust/target/release/nusantara-mcp
+//!   cargo build --release
+//!   target/release/nusantara-mcp
 //!   → http://127.0.0.1:8096/mcp  (endpoint MCP; GET /health untuk cek hidup)
 //!
 //! Env:
