@@ -23,7 +23,7 @@ dipanggil. Kodenya tetap; aktifkan lagi dengan menghapus namanya dari
 | `get_airports` | 82 bandara Indonesia (OurAirports, large + medium). Bisa disaring dengan `query`. |
 | `search_trains` | Cari kereta dari 3.700 jadwal GAPEKA (nama/kode/relasi/stasiun). |
 | `get_train` | Detail satu kereta berdasarkan kode (mis. `"KA 10"`). |
-| `plan_trip` | Rencanakan perjalanan antar-moda (jalan, bus, kereta, pesawat) lewat MOTIS: dari nama tempat/koordinat ke nama tempat/koordinat, kembalikan daftar perjalanan + yang tercepat dan yang transitnya paling sedikit. |
+| `plan_trip` | Rencanakan perjalanan antar-moda (jalan, bus, kereta, pesawat) lewat MOTIS: dari nama tempat/koordinat ke nama tempat/koordinat, kembalikan daftar perjalanan terurut menurut skor kepraktisan (indeks 0 = rekomendasi, berlabel + alasan) + yang tercepat dan yang transitnya paling sedikit. |
 | `geocode_place` | Cari tempat berdasarkan nama (stasiun, halte, alamat, landmark). |
 | ~~`search_food_prices`~~ | **Disembunyikan sejak v2.3.0.** Harga pangan di 223 pasar (WFP; data terakhir 2026-11-15). Cari per pasar/provinsi, per komoditas, atau pasar terdekat. |
 | ~~`search_minerals`~~ | **Disembunyikan sejak v2.3.0.** Titik mineral logam (2.509, BIG). Cari per jenis mineral/lokasi. |
@@ -99,6 +99,16 @@ yang di-update manual. MOTIS mengembalikan perjalanan antar-moda lengkap
 (jalan kaki, bus, kereta, pesawat + transitnya); nmcp meringkasnya jadi
 durasi, jumlah transit, dan langkah per langkah (nama trayek, operator, jam
 berangkat/tiba WIB) plus penanda **tercepat** dan **transit tersedikit**.
+
+**Ranking (sejak v2.4.0).** Perjalanan duplikat (urutan mode+trayek+dari+ke
+sama, jam beda) digabung: yang paling awal dipertahankan, jam lain (maks 3) di
+`keberangkatan_lain`. Lalu diurutkan menurut
+`skor = duration_min + 10 × transfers + jalan_m / 100` (seri: transit lebih
+sedikit, jalan lebih pendek, durasi lebih singkat). Indeks 0 = `rekomendasi`,
+berlabel "paling praktis"; lainnya "tercepat", "transit tersedikit", atau
+"alternatif", masing-masing dengan `alasan` (mis. "44 menit, tanpa transit,
+jalan 120 m"). Per leg ada `jarak_m` (`distance` MOTIS untuk jalan kaki,
+selain itu panjang `legGeometry`); per perjalanan `jalan_m` dan `jalan_mnt`.
 
 **Garis rute untuk peta (`rute_id`).** Tiap perjalanan hasil `plan_trip`
 membawa `rute_id` (24 hex acak, `src/rute.rs`). Geometrinya (`legGeometry`
@@ -276,6 +286,11 @@ Cloudflare Tunnel "uy": `nmcp.i-o.my.id → http://localhost:8096` (lihat `cf_ad
 
 ## Riwayat versi
 
+- **v2.4.0** (2026-12-29) — ranking `plan_trip`: dedupe rute sama jam beda
+  (`keberangkatan_lain`), data jalan kaki (`jarak_m`, `jalan_m`, `jalan_mnt`),
+  urutan menurut skor deterministik + `rekomendasi`, `skor`, `label`, `alasan`.
+  `fastest`/`fewest_transfers` mengikuti urutan baru. `fares_note` melarang
+  baris tarif kosong.
 - **v2.3.0** (2026-12-12) — 9 tool komoditas dan Kopdes disembunyikan
   (`server::HIDDEN`), kode dan data tetap ada. Tool aktif 35 → 26.
 - **v2.2.0** (2026-12-12) — `plan_trip` memberi `rute_id` per perjalanan

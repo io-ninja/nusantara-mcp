@@ -11,8 +11,9 @@
 //!   MOTIS_USER, MOTIS_PASS — dibaca dari file .env di server (mode 600).
 //!
 //! Catatan tarif: GTFS yang dipakai MOTIS saat ini tidak berisi data tarif,
-//! jadi `withFares=true` mengembalikan fares null. Perjalanan tetap diurutkan
-//! berdasarkan tercepat dan transit tersedikit; harga ditandai belum tersedia.
+//! jadi `withFares=true` mengembalikan fares null; harga ditandai belum tersedia.
+//! Perjalanan di-dedupe lalu diurutkan menurut skor kepraktisan (lihat
+//! `rank_itineraries`); indeks 0 = rekomendasi.
 //!
 //! Tempat (`Place`) disimpan sebagai objek JSON karena urutan dan ada-tidaknya
 //! field-nya berbeda per sumber (MOTIS/Photon/Nominatim), persis seperti di TS.
@@ -313,11 +314,33 @@ fn first_truthy(leg: &Value, keys: &[&str]) -> Value {
         .unwrap_or(Value::Null)
 }
 
+/// Jarak satu leg dalam meter: `distance` MOTIS (ada di leg WALK), atau
+/// panjang `legGeometry` (haversine antartitik) bila tidak ada.
+fn leg_distance_m(leg: &Value) -> Option<f64> {
+    if let Some(d) = leg.get("distance").and_then(|v| v.as_f64()) {
+        return Some(d);
+    }
+    let g = leg.get("legGeometry")?;
+    let precision = g.get("precision").and_then(|p| p.as_u64()).unwrap_or(6) as u32;
+    let line = crate::geo::decode_polyline(g.get("points")?.as_str()?, precision)?;
+    if line.len() < 2 {
+        return None;
+    }
+    Some(line.windows(2).map(|w| crate::geo::haversine_km(w[0].0, w[0].1, w[1].0, w[1].1) * 1000.0).sum())
+}
+
 fn summarize_itinerary(it: &Value) -> Value {
     let minutes = |v: Option<&Value>| js::num(js::round(nn(v).map(|x| js::to_number(Some(x))).unwrap_or(0.0) / 60.0));
+    let mut walk_m = 0.0;
+    let mut walk_s = 0.0;
     let legs: Vec<Value> = js::arr_or_empty(it.get("legs"))
         .iter()
         .map(|leg| {
+            let dist = leg_distance_m(leg);
+            if leg.get("mode").and_then(|m| m.as_str()) == Some("WALK") {
+                walk_m += dist.unwrap_or(0.0);
+                walk_s += js::to_number(leg.get("duration")).max(0.0);
+            }
             let from = leg.get("from");
             let to = leg.get("to");
             let mut o = Obj::new();
@@ -332,6 +355,9 @@ fn summarize_itinerary(it: &Value) -> Value {
             let arr = get(to, "arrival");
             put(&mut o, "to_time", if js::truthy(arr) { fmt_wib(arr) } else { Some(Value::Null) });
             o.insert("duration_min".into(), minutes(leg.get("duration")));
+            if let Some(d) = dist {
+                o.insert("jarak_m".into(), js::num(d.round()));
+            }
             Value::Object(o)
         })
         .collect();
@@ -340,8 +366,118 @@ fn summarize_itinerary(it: &Value) -> Value {
     o.insert("transfers".into(), nn(it.get("transfers")).cloned().unwrap_or(json!(0)));
     put(&mut o, "start", fmt_wib(it.get("startTime")));
     put(&mut o, "end", fmt_wib(it.get("endTime")));
+    o.insert("jalan_m".into(), js::num(walk_m.round()));
+    o.insert("jalan_mnt".into(), js::num((walk_s / 60.0).round()));
     o.insert("legs".into(), Value::Array(legs));
     Value::Object(o)
+}
+
+// ---------- ranking ----------
+
+/// Beban jalan kaki: tiap 100 m dihitung 1 menit; tiap transit 10 menit.
+fn skor(duration_min: f64, transfers: f64, jalan_m: f64) -> f64 {
+    ((duration_min + 10.0 * transfers + jalan_m / 100.0) * 10.0).round() / 10.0
+}
+
+/// Tanda tangan rute: mode+rute+dari+ke tiap leg berurutan (jam tidak ikut).
+fn signature(sum: &Value) -> String {
+    js::arr_or_empty(sum.get("legs"))
+        .iter()
+        .map(|l| {
+            ["mode", "route", "from", "to"]
+                .iter()
+                .map(|k| js::to_string(nn(l.get(*k))))
+                .collect::<Vec<_>>()
+                .join("|")
+        })
+        .collect::<Vec<_>>()
+        .join(" > ")
+}
+
+fn fmt_jarak(m: f64) -> String {
+    if m >= 1000.0 {
+        format!("{:.1} km", m / 1000.0).replace('.', ",")
+    } else {
+        format!("{} m", m.round() as i64)
+    }
+}
+
+fn alasan(dur: f64, tr: f64, jalan_m: f64) -> String {
+    let transit = if tr <= 0.0 { "tanpa transit".to_string() } else { format!("{} kali transit", tr as i64) };
+    let jalan = if jalan_m <= 0.0 { "tanpa jalan kaki".to_string() } else { format!("jalan {}", fmt_jarak(jalan_m)) };
+    format!("{} menit, {transit}, {jalan}", dur as i64)
+}
+
+pub(crate) struct Ranked {
+    /// (indeks itinerary mentah MOTIS, ringkasan berlabel), urut menurut skor.
+    pub order: Vec<(usize, Value)>,
+    pub fastest: i64,
+    pub fewest: i64,
+}
+
+/// Ringkas, buang duplikat (sama signature, jam beda; simpan yang paling awal
+/// berangkat + `keberangkatan_lain`), lalu urutkan menurut skor rekomendasi.
+/// Seri: transit lebih sedikit, jalan lebih pendek, durasi lebih singkat.
+pub(crate) fn rank_itineraries(raw: &[Value]) -> Ranked {
+    let start_ms = |i: usize| parse_date(raw[i].get("startTime").unwrap_or(&Value::Null)).map(|d| d.timestamp_millis());
+    // grup per signature, urutan kemunculan pertama
+    let mut groups: Vec<(String, Vec<(usize, Value)>)> = Vec::new();
+    for (i, it) in raw.iter().enumerate() {
+        let sum = summarize_itinerary(it);
+        let sig = signature(&sum);
+        match groups.iter_mut().find(|(g, _)| *g == sig) {
+            Some((_, v)) => v.push((i, sum)),
+            None => groups.push((sig, vec![(i, sum)])),
+        }
+    }
+    let n = |v: &Value, k: &str| js::to_number(v.get(k));
+    let mut kept: Vec<(usize, Value)> = groups
+        .into_iter()
+        .map(|(_, mut v)| {
+            v.sort_by_key(|(i, _)| (start_ms(*i).unwrap_or(i64::MAX), *i));
+            let lain: Vec<Value> = v.iter().skip(1).take(3).filter_map(|(_, s)| nn(s.get("start")).cloned()).collect();
+            let (i, mut sum) = v.swap_remove(0);
+            let sk = skor(n(&sum, "duration_min"), n(&sum, "transfers"), n(&sum, "jalan_m"));
+            let o = sum.as_object_mut().unwrap();
+            o.insert("skor".into(), js::num(sk));
+            if !lain.is_empty() {
+                o.insert("keberangkatan_lain".into(), Value::Array(lain));
+            }
+            (i, sum)
+        })
+        .collect();
+    kept.sort_by(|(_, a), (_, b)| {
+        let key = |v: &Value| [n(v, "skor"), n(v, "transfers"), n(v, "jalan_m"), n(v, "duration_min")];
+        key(a).partial_cmp(&key(b)).unwrap_or(std::cmp::Ordering::Equal)
+    });
+    // indeks tercepat & transit tersedikit pada urutan baru (seri: skor lebih baik = indeks lebih kecil)
+    let mut fastest: i64 = -1;
+    let mut fewest: i64 = -1;
+    for (i, (_, v)) in kept.iter().enumerate() {
+        if fastest < 0 || n(v, "duration_min") < n(&kept[fastest as usize].1, "duration_min") {
+            fastest = i as i64;
+        }
+        if fewest < 0 || n(v, "transfers") < n(&kept[fewest as usize].1, "transfers") {
+            fewest = i as i64;
+        }
+    }
+    for (i, (_, v)) in kept.iter_mut().enumerate() {
+        let i = i as i64;
+        let label = if i == 0 {
+            "paling praktis"
+        } else if i == fastest {
+            "tercepat"
+        } else if i == fewest {
+            "transit tersedikit"
+        } else {
+            "alternatif"
+        };
+        let txt = alasan(n(v, "duration_min"), n(v, "transfers"), n(v, "jalan_m"));
+        let o = v.as_object_mut().unwrap();
+        o.insert("label".into(), s(label));
+        o.insert("alasan".into(), s(&txt));
+    }
+    Ranked { order: kept, fastest, fewest }
 }
 
 /// GeoJSON satu perjalanan untuk peta: satu LineString per segmen (geometri
@@ -418,11 +554,13 @@ pub async fn plan_trip(opts: TripOpts<'_>) -> JsResult<Value> {
     }
     let url = format!("{}/api/v6/plan?{}", *MOTIS_BASE, http::query(&params));
     let d = get_json(&url, &motis_headers(), 60000).await?;
-    let itineraries: Vec<Value> = js::arr_or_empty(d.get("itineraries"))
-        .iter()
-        .map(|it| {
-            let mut sum = summarize_itinerary(it);
-            let geo = itinerary_geojson(it, &from, &to);
+    let raw = js::arr_or_empty(d.get("itineraries"));
+    let ranked = rank_itineraries(raw);
+    let itineraries: Vec<Value> = ranked
+        .order
+        .into_iter()
+        .map(|(i, mut sum)| {
+            let geo = itinerary_geojson(&raw[i], &from, &to);
             if !js::arr_or_empty(geo.get("features")).is_empty()
                 && let Some(o) = sum.as_object_mut()
             {
@@ -432,27 +570,147 @@ pub async fn plan_trip(opts: TripOpts<'_>) -> JsResult<Value> {
             sum
         })
         .collect();
-    let dur = |i: usize| js::to_number(itineraries[i].get("duration_min"));
-    let tr = |i: usize| js::to_number(itineraries[i].get("transfers"));
-    let mut fastest: i64 = -1;
-    let mut fewest: i64 = -1;
-    for i in 0..itineraries.len() {
-        if fastest < 0 || dur(i) < dur(fastest as usize) {
-            fastest = i as i64;
-        }
-        if fewest < 0
-            || tr(i) < tr(fewest as usize)
-            || (tr(i) == tr(fewest as usize) && dur(i) < dur(fewest as usize))
-        {
-            fewest = i as i64;
-        }
-    }
+    // Catatan & indeks di depan: webhook memotong hasil tool di 8000 karakter,
+    // jadi yang di belakang `itineraries` bisa tidak terbaca LLM.
     Ok(json!({
+        "rekomendasi": if itineraries.is_empty() { -1 } else { 0 },
+        "fastest": ranked.fastest,
+        "fewest_transfers": ranked.fewest,
+        "ranking_note": "Itineraries sudah diurutkan menurut skor = durasi_min + 10 x transit + jalan_m/100 (kecil = lebih praktis). Indeks 0 = rekomendasi (label 'paling praktis'). Pakai field label dan alasan apa adanya; jangan menyebut 'tercepat' kecuali label berkata begitu. Jarak jalan kaki ada di jalan_m (meter), jangan menaksir. Rute sama di jam lain ada di keberangkatan_lain.",
+        "fares_note": "Tarif belum tersedia (data GTFS di MOTIS belum berisi tarif). JANGAN menulis baris tarif/harga sama sekali, termasuk 'Rp —' atau 'tarif: -'.",
         "from": from,
         "to": to,
         "itineraries": itineraries,
-        "fastest": fastest,
-        "fewest_transfers": fewest,
-        "fares_note": "Harga belum tersedia: data GTFS di MOTIS belum berisi tarif (fares null). Urutan yang diberikan: tercepat dan transit tersedikit.",
     }))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Encoder polyline (kebalikan geo::decode_polyline) untuk fixture.
+    fn enc(points: &[(f64, f64)], precision: u32) -> String {
+        let scale = 10f64.powi(precision as i32);
+        let (mut plat, mut plon, mut out) = (0i64, 0i64, String::new());
+        for &(la, lo) in points {
+            let (ila, ilo) = ((la * scale).round() as i64, (lo * scale).round() as i64);
+            for d in [ila - plat, ilo - plon] {
+                let mut v = if d < 0 { !(d << 1) } else { d << 1 } as u64;
+                while v >= 0x20 {
+                    out.push((((v & 0x1f) | 0x20) as u8 + 63) as char);
+                    v >>= 5;
+                }
+                out.push((v as u8 + 63) as char);
+            }
+            plat = ila;
+            plon = ilo;
+        }
+        out
+    }
+
+    fn walk(from: &str, to: &str, min: i64, m: f64) -> Value {
+        json!({ "mode": "WALK", "duration": min * 60, "distance": m,
+                "from": { "name": from }, "to": { "name": to } })
+    }
+    fn bus(route: &str, from: &str, to: &str, min: i64) -> Value {
+        json!({ "mode": "BUS", "displayName": route, "duration": min * 60,
+                "from": { "name": from }, "to": { "name": to },
+                "legGeometry": { "points": enc(&[(-6.2433, 106.8017), (-6.2000, 106.8100)], 6), "precision": 6 } })
+    }
+    fn it(start: &str, dur: i64, transfers: i64, legs: Vec<Value>) -> Value {
+        json!({ "startTime": format!("2026-12-29T{start}:00Z"), "duration": dur * 60,
+                "transfers": transfers, "legs": legs })
+    }
+
+    /// Kasus Blok M -> Monas (29 Des 2026): urutan mentah MOTIS menaruh rute
+    /// 6H + jalan 1,8 km di depan; koridor 1 langsung muncul 4x (jam beda).
+    fn blok_m_monas() -> Vec<Value> {
+        let k1 = |t| it(t, 44, 0, vec![walk("Blok M", "Blok M", 2, 120.0), bus("1", "Blok M", "Monumen Nasional", 42)]);
+        vec![
+            it("08:40", 56, 0, vec![
+                walk("Blok M", "Halte 6H", 11, 800.0),
+                bus("6H", "Halte 6H", "Halte Dekat Monas", 33),
+                walk("Halte Dekat Monas", "Monas", 12, 1000.0),
+            ]),
+            k1("08:42"),
+            it("08:43", 38, 3, vec![
+                bus("6M", "Blok M Jalur 2", "Asean", 3),
+                walk("Asean", "ASEAN", 4, 250.0),
+                bus("HI - LB", "ASEAN", "Bundaran HI", 16),
+                walk("Bundaran HI", "Kedutaan Besar Jepang", 2, 85.0),
+                bus("1P", "Kedutaan Besar Jepang", "MH Thamrin 2", 2),
+                walk("MH Thamrin 2", "MH Thamrin", 2, 22.0),
+                bus("1", "MH Thamrin", "Monumen Nasional", 6),
+            ]),
+            k1("08:45"),
+            k1("08:48"),
+            k1("08:54"),
+            k1("08:58"),
+        ]
+    }
+
+    #[test]
+    fn koridor_1_menang_dan_duplikat_dibuang() {
+        let r = rank_itineraries(&blok_m_monas());
+        let v: Vec<&Value> = r.order.iter().map(|(_, v)| v).collect();
+        assert_eq!(v.len(), 3, "4 duplikat koridor 1 harus jadi satu");
+        // indeks 0 = koridor 1, keberangkatan paling awal (raw idx 1)
+        assert_eq!(r.order[0].0, 1);
+        assert_eq!(v[0]["legs"][1]["route"], "1");
+        assert_eq!(v[0]["transfers"], 0);
+        assert_eq!(v[0]["jalan_m"], json!(120));
+        assert_eq!(v[0]["skor"], json!(45.2));
+        assert_eq!(v[0]["label"], "paling praktis");
+        assert_eq!(v[0]["alasan"], "44 menit, tanpa transit, jalan 120 m");
+        // jam lain maks 3, urut naik
+        let lain: Vec<&str> = v[0]["keberangkatan_lain"].as_array().unwrap().iter().map(|x| x.as_str().unwrap()).collect();
+        assert_eq!(lain, vec!["29 Des, 15.45", "29 Des, 15.48", "29 Des, 15.54"]);
+        // 56/0/jalan 1,8 km: 56 + 18 = 74; 38/3: 38 + 30 + 3,57 = 71,6
+        assert_eq!(v[1]["duration_min"], json!(38));
+        assert_eq!(v[1]["skor"], json!(71.6));
+        assert_eq!(v[1]["label"], "tercepat");
+        assert_eq!(v[2]["jalan_m"], json!(1800));
+        assert_eq!(v[2]["skor"], json!(74));
+        assert_eq!(v[2]["label"], "alternatif");
+        assert_eq!(v[2]["alasan"], "56 menit, tanpa transit, jalan 1,8 km");
+        assert!(v[2].get("keberangkatan_lain").is_none());
+        assert_eq!((r.fastest, r.fewest), (1, 0));
+        // tidak ada signature ganda
+        let sigs: HashSet<String> = v.iter().map(|x| signature(x)).collect();
+        assert_eq!(sigs.len(), v.len());
+    }
+
+    #[test]
+    fn seri_skor_transit_lalu_jalan_lalu_durasi() {
+        // A: 40 + 10*1 + 0 = 50 ; B: 50 + 0 + 0 = 50 -> B menang (transit lebih sedikit)
+        // C: 45 + 0 + 500/100 = 50 -> setelah B (jalan lebih panjang), sebelum A
+        let raw = vec![
+            it("08:00", 40, 1, vec![bus("X", "a", "b", 20), bus("Y", "b", "c", 20)]),
+            it("08:01", 50, 0, vec![bus("Z", "a", "c", 50)]),
+            it("08:02", 45, 0, vec![walk("a", "a2", 5, 500.0), bus("W", "a2", "c", 40)]),
+        ];
+        let r = rank_itineraries(&raw);
+        let idx: Vec<usize> = r.order.iter().map(|(i, _)| *i).collect();
+        assert_eq!(idx, vec![1, 2, 0]);
+        assert_eq!(r.order[2].1["label"], "tercepat");
+        assert_eq!(r.fewest, 0);
+    }
+
+    #[test]
+    fn jarak_dari_geometri_bila_tanpa_distance() {
+        let raw = vec![it("08:00", 10, 0, vec![bus("1", "a", "b", 10)])];
+        let r = rank_itineraries(&raw);
+        let d = js::to_number(r.order[0].1["legs"][0].get("jarak_m"));
+        let expect = crate::geo::haversine_km(-6.2433, 106.8017, -6.2000, 106.8100) * 1000.0;
+        assert!((d - expect.round()).abs() < 1.0, "{d} vs {expect}");
+        assert_eq!(r.order[0].1["jalan_m"], json!(0));
+        assert_eq!(r.order[0].1["alasan"], "10 menit, tanpa transit, tanpa jalan kaki");
+    }
+
+    #[test]
+    fn kosong() {
+        let r = rank_itineraries(&[]);
+        assert!(r.order.is_empty());
+        assert_eq!((r.fastest, r.fewest), (-1, -1));
+    }
 }
